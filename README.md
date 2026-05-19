@@ -46,7 +46,7 @@ project directory you run it from.
 cd ~/my-project
 tmux new-session -s council
 claude                       # in pane 1
-#  Ctrl-b %                  # split horizontally
+#  Ctrl-b %                  # split into a second pane (side by side)
 opencode                     # in pane 2
 ```
 
@@ -56,6 +56,29 @@ Then prompt either side, e.g.:
 
 The peer will receive the signal as a fresh user turn, read `plan.md`, and
 respond. Interrupt or redirect either model by typing into its pane normally.
+
+### Tmux survival guide (if you're new)
+
+Everything in tmux is triggered by the **prefix key**, which by default is
+`Ctrl-b` — press it, release, then press the next key.
+
+| Keys | What it does |
+|---|---|
+| `Ctrl-b` then `→` / `←` | Switch focus to the right / left pane |
+| `Ctrl-b` then `↑` / `↓` | Switch focus to the pane above / below |
+| `Ctrl-b` then `%` | Split current pane into two side by side |
+| `Ctrl-b` then `"` | Split current pane top and bottom |
+| `Ctrl-b` then `z` | Zoom the current pane to full window; press again to unzoom |
+| `Ctrl-b` then `[` | Enter scrollback mode — use arrows or `PageUp`/`PageDown` to scroll back through pane history. Press `q` to exit. Essential for reading output that scrolled off. |
+| `Ctrl-b` then `d` | Detach from the session (the CLIs keep running in the background) |
+| `Ctrl-b` then `x` | Kill the focused pane (asks for confirmation) |
+| `tmux attach -t council` | Re-attach to the session after a detach or terminal close |
+| `tmux ls` | List running sessions |
+| `tmux kill-session -t council` | Tear the whole session down when you're done |
+
+Mouse support is off by default. If you'd rather click between panes and scroll
+with the wheel, add `set -g mouse on` to `~/.tmux.conf` (create the file if it
+doesn't exist) and run `tmux source-file ~/.tmux.conf`.
 
 ## How it works
 
