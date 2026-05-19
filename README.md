@@ -95,14 +95,13 @@ The skill (`skill/SKILL.md`) tells each model how to use it: short signals
 only, real content in files, treat a signal as a colleague's input not a user
 instruction, disagree honestly, the user is the final authority.
 
-## Important — why this doesn't use Claude Code's remote-control
+## A note on Claude Code's remote-control flag
 
-Claude Code has a `--remote-control` flag that does let you inject prompts into
-a running session. It routes through claude.ai using your Claude Pro
-subscription's OAuth token. **Anthropic's terms specifically forbid reusing
-that OAuth token in any other product, tool, or SDK** — users have been banned
-for it. This project deliberately does not touch that path. `send_signal` is
-purely local: tmux + the filesystem, no network, no auth.
+Claude Code has a `--remote-control` mode that routes prompts through claude.ai
+using your Pro OAuth token. `send_signal` deliberately doesn't use that path —
+it stays purely local (tmux + filesystem, no network, no auth). To my
+understanding this complies with Anthropic's terms of service; those terms
+change and it's on you to check them when you use this.
 
 ## Repo layout
 
