@@ -4,8 +4,9 @@ Two AI coding CLIs working as peers in tmux. They share a workspace, write to
 the same files, and poke each other with one-line signals through a tiny MCP
 tool. You read both panes; you steer either one at any time.
 
-Built for **Claude Code + opencode** (Claude Opus + GPT-5.5), but the design is
-generic — any two MCP-capable CLIs running in tmux panes will work.
+Built and tested with **Claude Code 2.1+ and opencode 1.15+**. The server is a
+minimal MCP stdio implementation; other MCP-capable CLIs in tmux panes are
+likely to work too, but only those two are exercised.
 
 ## Why
 
@@ -23,9 +24,8 @@ Python.
 
 - `tmux` (any reasonably recent version)
 - `python3` (stdlib only, no `pip install`)
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) and/or
-  [opencode](https://opencode.ai) — at least one of each side to make it a
-  council; you can also use any other MCP-capable CLI on either side.
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) and
+  [opencode](https://opencode.ai) for the tested two-model council.
 
 ## Install
 
@@ -37,8 +37,14 @@ cd ~/my-project                                  # the project you want to work 
 
 The installer is idempotent. It seeds `./council/` in your project, installs
 the council skill for both CLIs (project-scope), and registers the
-`send_signal` MCP server with each CLI. It does not touch anything outside the
-project directory you run it from.
+`send_signal` MCP server with each CLI when it can. If `opencode.jsonc` or
+`opencode.json` already exists, it prints the MCP block for you to merge
+manually rather than rewriting your config.
+
+The installed files are project-scoped: `council/`, `.claude/skills/`,
+`.opencode/skill/`, `.mcp.json`, and `opencode.jsonc`. The installer invokes
+`claude` and may read or write Claude Code's own config or state as a side
+effect.
 
 ## Launch
 
@@ -54,8 +60,10 @@ Then prompt either side, e.g.:
 
 > Draft a plan in `plan.md`, then call `send_signal` to ask the peer to review it.
 
-The peer will receive the signal as a fresh user turn, read `plan.md`, and
-respond. Interrupt or redirect either model by typing into its pane normally.
+When the peer pane is idle at the prompt, the signal lands as a fresh user turn.
+If the pane is in another state, the keystrokes land in that state like ordinary
+keyboard input. Interrupt or redirect either model by typing into its pane
+normally.
 
 ### Tmux survival guide (if you're new)
 
@@ -87,21 +95,45 @@ doesn't exist) and run `tmux source-file ~/.tmux.conf`.
 1. It appends a timestamped line to `council/signals.log` (the durable record).
 2. It looks up the peer's tmux pane id (each MCP server self-registers its own
    pane on startup) and uses `tmux send-keys -t <pane> -l <message>` followed
-   by `Enter` to type the signal into the peer's prompt. From the peer's
-   perspective the signal arrives as a fresh user turn prefixed
-   `[council signal | from <peer> | <timestamp>]`.
+   by `Enter` to type the signal into the peer pane. The peer's tmux pane
+   receives the keystrokes as if the user had typed them. When the pane is idle
+   at the prompt, the signal lands as a fresh user turn; when it is not, the
+   keystrokes mix with whatever state the pane is in. Markers such as
+   `[council signal | from <peer> | <ts>] body [/council]` let the receiving
+   model demarcate the signal span if it interleaves with other input.
 
 The skill (`skill/SKILL.md`) tells each model how to use it: short signals
 only, real content in files, treat a signal as a colleague's input not a user
 instruction, disagree honestly, the user is the final authority.
+
+## Operational limits
+
+`send_signal` is deliberately just tmux keystroke injection: it types the
+bracketed signal into the peer pane and presses Enter. It does **not** inspect
+the peer CLI's UI state and does **not** call any private API. This keeps the
+tool simple, local, and version-portable across CLI updates.
+
+The trade-off: the keystrokes land wherever the peer pane currently is. If the
+peer pane is in a permission prompt, picker, shell, editor, or other modal state
+when a signal arrives, the trailing `Enter` interacts with that state like
+unexpected keyboard input would. The tool is not bypassing permissions — it is
+sending ordinary input — but ordinary input can still pick a highlighted option.
+
+Automated typing is **keystroke-equivalent but not attention-equivalent**: a
+peer may signal a pane you are not looking at, in a state your own hands would
+not have typed into. The tool relies on short, recoverable signals, visible
+panes, and the durable `council/signals.log` rather than hidden UI
+introspection. Keep both panes visible while using the council; if a signal
+seems lost or interleaved, `council/signals.log` is the source of truth.
 
 ## A note on Claude Code's remote-control flag
 
 Claude Code has a `--remote-control` mode that routes prompts through claude.ai
 using your Pro OAuth token. `send_signal` deliberately doesn't use that path —
 it stays purely local (tmux + filesystem, no network, no auth). To my
-understanding this complies with Anthropic's terms of service; those terms
-change and it's on you to check them when you use this.
+understanding this complies with Anthropic's terms of service. This is not
+legal advice and does not guarantee that any particular CLI vendor permits this
+workflow — terms change, and it's on you to check them when you use this.
 
 ## Repo layout
 
@@ -140,8 +172,8 @@ your-project/
 - **At-most-once delivery.** If a peer isn't in tmux yet, `send_signal` logs to
   `signals.log` and reports `logged only`; nothing is queued. The peer can read
   the log to catch up.
-- **One council per project.** The MCP server uses `./council/` from the
-  current working directory.
+- **One council per project.** The installer configures each MCP server with
+  that project's `council/` directory.
 
 ## License
 

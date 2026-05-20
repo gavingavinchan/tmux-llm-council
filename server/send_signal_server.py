@@ -6,8 +6,8 @@ The COUNCIL_MODEL env var ("claude" or "gpt") tells the copy who it speaks for.
 
 send_signal(message) does two things, both purely local:
   1. appends the message to council/signals.log (the durable record);
-  2. types the message into the peer CLI's prompt via `tmux send-keys`, so it
-     lands as a fresh user turn in the peer's running session.
+  2. types the message into the peer pane via `tmux send-keys`, so it
+     lands wherever ordinary keyboard input would in the peer pane.
 
 No network, no Anthropic API, no auth tokens -- it only touches local files
 and the local tmux server. Stdlib only; nothing to pip install.
