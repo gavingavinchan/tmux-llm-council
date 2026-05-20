@@ -33,6 +33,11 @@ echo "  repo:    $REPO_DIR"
 echo "  project: $PROJECT_DIR"
 echo
 
+command -v tmux >/dev/null 2>&1 || \
+  echo "  [warn] tmux not on PATH — install with your package manager (apt/brew/etc); the council needs it to deliver signals."
+command -v python3 >/dev/null 2>&1 || \
+  echo "  [warn] python3 not on PATH — required to run the MCP server."
+
 # 1. Seed council/ working directory.
 mkdir -p council/notes
 [[ -f council/COUNCIL.md ]] || cp "$REPO_DIR/council/COUNCIL.md" council/COUNCIL.md
@@ -49,11 +54,15 @@ echo "  [ok] skill installed for Claude Code and opencode"
 if command -v claude >/dev/null 2>&1; then
   # Remove first so re-runs pick up a moved server path.
   claude mcp remove council --scope project >/dev/null 2>&1 || true
-  claude mcp add council --scope project -e COUNCIL_MODEL=claude -- \
-    python3 "$SERVER" >/dev/null
+  claude mcp add council --scope project \
+    -e COUNCIL_MODEL=claude \
+    -e COUNCIL_DIR="$PROJECT_DIR/council" \
+    -- python3 "$SERVER" >/dev/null
   echo "  [ok] Claude Code MCP registered (.mcp.json)"
+  CLAUDE_STATUS="registered (.mcp.json)"
 else
   echo "  [warn] 'claude' not on PATH — skipping Claude Code registration"
+  CLAUDE_STATUS="skipped ('claude' not on PATH)"
 fi
 
 # 4. Register MCP server with opencode.
@@ -64,11 +73,15 @@ if [[ -f opencode.jsonc || -f opencode.json ]]; then
   "council": {
     "type": "local",
     "command": ["python3", "$SERVER"],
-    "environment": { "COUNCIL_MODEL": "gpt" },
+    "environment": {
+      "COUNCIL_MODEL": "gpt",
+      "COUNCIL_DIR": "$PROJECT_DIR/council"
+    },
     "enabled": true
   }
 
 EOF
+  OPENCODE_STATUS="manual merge required (opencode.jsonc/json exists)"
 else
   cat > opencode.jsonc <<EOF
 {
@@ -77,17 +90,25 @@ else
     "council": {
       "type": "local",
       "command": ["python3", "$SERVER"],
-      "environment": { "COUNCIL_MODEL": "gpt" },
+      "environment": {
+        "COUNCIL_MODEL": "gpt",
+        "COUNCIL_DIR": "$PROJECT_DIR/council"
+      },
       "enabled": true
     }
   }
 }
 EOF
   echo "  [ok] opencode MCP registered (opencode.jsonc)"
+  OPENCODE_STATUS="registered (opencode.jsonc)"
 fi
 
 echo
-echo "Done. To launch the council:"
+echo "Done."
+echo "  Claude Code: $CLAUDE_STATUS"
+echo "  opencode:    $OPENCODE_STATUS"
+echo
+echo "To launch the council:"
 echo "  tmux new-session -s council    # start tmux"
 echo "  claude                          # in pane 1"
 echo "  # Ctrl-b %  to split"
