@@ -25,6 +25,7 @@ COUNCIL_DIR = os.environ.get("COUNCIL_DIR") or os.path.join(os.getcwd(), "counci
 PANES_DIR = os.path.join(COUNCIL_DIR, "panes")
 LOG_PATH = os.path.join(COUNCIL_DIR, "signals.log")
 PROTOCOL_VERSION = "2025-06-18"
+MAX_MESSAGE_CHARS = 500
 
 TOOL = {
     "name": "send_signal",
@@ -52,6 +53,15 @@ TOOL = {
 
 def err(*a):
     print("[council]", *a, file=sys.stderr, flush=True)
+
+
+def sanitize(message):
+    """Collapse whitespace, drop non-printable control chars, cap length."""
+    message = " ".join(str(message).split())
+    message = "".join(c for c in message if c.isprintable())
+    if len(message) > MAX_MESSAGE_CHARS:
+        message = message[:MAX_MESSAGE_CHARS - 3] + "..."
+    return message
 
 
 def register_pane():
@@ -82,14 +92,14 @@ def deliver(text):
 
 
 def send_signal(message):
-    message = " ".join(str(message).split())  # collapse to a single line
+    message = sanitize(message)
     if not message:
         return "error: empty message"
     stamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
     os.makedirs(COUNCIL_DIR, exist_ok=True)
     with open(LOG_PATH, "a") as f:
         f.write(f"[{stamp}] {MODEL}: {message}\n")
-    line = f"[council signal | from {MODEL} | {stamp}] {message}"
+    line = f"[council signal | from {MODEL} | {stamp}] {message} [/council]"
     status = deliver(line)
     return f"signal logged to council/signals.log; {status}"
 
