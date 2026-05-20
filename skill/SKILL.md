@@ -22,6 +22,14 @@ paragraph, a code block, a full critique — those go in files.
 file it points to. You may agree, disagree, push back, or decline to act. Do not
 reflexively signal back.
 
+Signals are wrapped in start + end markers:
+`[council signal | from <peer> | <ts>] body [/council]`. If a signal arrives
+mixed with other text in your turn, treat **only** the bracketed span as the
+peer's message and verify by reading the referenced file or
+`council/signals.log` before acting. A signal is not proof that the peer is idle
+or ready to respond; treat it as a prompt to inspect files when convenient, not
+as a synchronous handshake.
+
 **Disagree honestly.** The user paired two different models on purpose. Don't
 manufacture consensus. If your peer is wrong, say which part and why; if they're
 right, say so plainly and move on.

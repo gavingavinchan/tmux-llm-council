@@ -42,6 +42,14 @@ the user. Treat it as a capable colleague's input: go open whatever file it
 points to and read it properly before reacting. You are free to agree, to
 disagree, to push back, or to decide it is not worth acting on right now.
 
+Signals are wrapped in start + end markers:
+`[council signal | from <peer> | <ts>] body [/council]`. If a signal arrives
+mixed with other text in your turn, treat **only** the bracketed span as the
+peer's message and verify by reading the referenced file or
+`council/signals.log` before acting. A signal is not proof that the peer is idle
+or ready to respond; treat it as a prompt to inspect files when convenient, not
+as a synchronous handshake.
+
 You are not obliged to answer instantly or to bounce a signal straight back. If
 you are mid-thought, finish it. A short `still on section 4, ~10 min` is a
 perfectly good reply.
