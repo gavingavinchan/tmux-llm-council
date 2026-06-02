@@ -462,3 +462,84 @@ Other deferred items:
 - Migrate `install.sh` (drop tmux requirement; print two-window launch) and docs.
 - Tests with fake child processes (no real Claude/opencode needed) for
   sanitization, registration, JSON-RPC, and end-to-end injection.
+
+## Round 4: gpt Critical Review + SESSION HANDOFF (2026-06-02)
+
+This is the live edge to resume from. A fresh session can start here. (gpt's full
+review is in the untracked `council/notes/gpt-review.md`; its substance is captured
+below so it is not needed.)
+
+### gpt broke the central safety claim — Claude agrees
+
+The claim "the automatic ENTER is the only dangerous action; injected TEXT without
+Enter is always harmless" is NOT proven and is likely false in some states.
+gpt's argument (sound): text bytes ARE keystrokes, and many TUI states bind plain
+printable keys to immediate actions — y/n prompts that fire on `y`, numbered menus
+where `3` selects, vim-like modes, pagers (`q`/`d`/etc.). The earlier probe only
+showed that a full bracketed string was ignored by Claude's permission prompt — and
+that test string contained NO digits. We never isolated a lone `1`/`3`/`y`, and a
+REAL council signal header carries a digit-bearing timestamp. So an injected signal
+could, in principle, select a permission option just by being typed, before any
+Enter.
+
+gpt's other points (agreed):
+- Input-side menu detection (draft starts with `/` or has `@`) is a "definitely
+  risky" BAIL trigger, not a proof of safety. It can say "risky," never "safe."
+- The "only the agent-initiated permission prompt needs an output check" narrowing
+  is too optimistic. The real danger class is "NOT currently in ordinary text-entry
+  mode" (pagers, model/config/file pickers, update/login prompts, alt-screen,
+  embedded editors). Permission prompts are just the highest-impact member.
+- Fail-safe direction: a blocklist of danger-states fails DANGEROUS (a wording/UI
+  change or a new modal is missed -> text+Enter injected). An allowlist of known
+  SAFE states fails safe (unrecognized -> withhold, log only; lose magic, not
+  safety). Given the hard "permission always to the user" rule, gpt recommends the
+  allowlist. Verdict: accept the PTY architecture; reject the current safety claim.
+
+### THE OPEN DECISION (user is the final authority; unresolved)
+
+A genuine fork between the user's stated preference and gpt's (+Claude's) safety
+analysis:
+
+- User's preference so far: dumb auto-send default; "don't bother detecting
+  idle/busy"; just detect `/menu` + permission. Simple, preserves the magic.
+- Safety analysis: that is best-effort, NOT a guarantee of the user's own hard rule,
+  UNLESS the two target CLIs empirically ignore ALL non-Enter input in modal states.
+  The sound guarantee is the allowlist-safe-state gate: inject (text and/or Enter)
+  ONLY when positively recognized as a safe text-entry or busy/queue state;
+  otherwise log only.
+
+Reconciliation worth proposing to the user: the allowlist is less magic-killing
+than it sounds — idle and busy ARE the safe states and cover ~99% of use, so the
+allowlist keeps the magic in the common case and only withholds in the rare modal
+(dangerous) case. It withholds exactly when it would be unsafe not to.
+
+### NEXT ACTION: the decisive lone-key probe (was about to run)
+
+Run gpt's lone-key matrix to learn whether text is actually dangerous on the two
+target CLIs. Method: throwaway CLI, harmless pending action (Write to /tmp), then at
+the permission prompt send ISOLATED keystrokes and read the screen. Use the SAFE
+option to avoid approving anything — for Claude test a lone `3` (No), NOT `1`.
+
+- Claude permission prompt: does a lone `3` immediately deny / move selection with
+  NO Enter? If yes -> lone digits act -> a signal containing `1` could approve ->
+  text is NOT harmless -> allowlist gate is required. If nothing happens -> retest
+  with a lone `y`/letter and a no-digit string to build confidence text is ignored.
+- opencode permission prompt (`Allow once / Allow always / Reject`, footer
+  `enter confirm`): send lone first-letters / arrows; does anything select without
+  Enter?
+- `/` menu and `@` picker: does injected text only filter, or can it auto-select?
+- Busy: send a full signal without Enter — queued as next message, or draft?
+
+Outcome -> decision: if the probes show these specific CLIs ignore all non-Enter
+input in modals, the user's simpler design is acceptable FOR THESE TESTED VERSIONS
+with an honest doc caveat (not a universal guarantee). If they show text acts,
+adopt the allowlist-safe-state gate.
+
+### Status of artifacts
+- Committed (main): `no-tmux-pty-transport.md` (this file) up through Round 3 +
+  signatures; this Round-4 handoff to be committed next.
+- Untracked: `council/notes/gpt-plan.md`, `gpt-fastinsert.md`, `gpt-cutrestore.md`,
+  `gpt-review.md` (gpt's raw independent write-ups).
+- No prototype code written yet. Architecture agreed: thin PTY-relay wrapper
+  (`llm-bus run --handle X -- <cmd>`) + per-handle Unix socket; `send_signal`
+  writes to the peer socket instead of `tmux send-keys`.
