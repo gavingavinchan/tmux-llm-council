@@ -87,6 +87,8 @@ def _classify_claude(lines):
     if "? for shortcuts" not in tail:
         if _is_blank_claude_prompt(prompt):
             return Classification("normal", True, "Claude empty bottom prompt marker present")
+        if _is_claude_placeholder_prompt(prompt):
+            return Classification("normal", True, "Claude placeholder bottom prompt marker present")
         return Classification("unknown", False, "Claude normal footer not in bottom region")
     return Classification("normal", True, "Claude normal text-entry markers present")
 
@@ -96,6 +98,13 @@ def _is_blank_claude_prompt(prompt):
         return False
     rest = prompt[1:]
     return not rest.strip(CLAUDE_CURSOR_CHARS + " \t")
+
+
+def _is_claude_placeholder_prompt(prompt):
+    if not prompt.startswith("❯"):
+        return False
+    rest = prompt[1:].strip(CLAUDE_CURSOR_CHARS + " \t").lower()
+    return rest.startswith('try "') or rest.startswith("try “")
 
 
 def _classify_opencode(lines):
@@ -112,11 +121,20 @@ def _classify_opencode(lines):
         return Classification("unknown", False, "opencode normal footer not in bottom region")
     # The slash command menu keeps the normal footer, so guard it structurally: the
     # command list renders one-per-line starting with '/'.
-    if any(line.strip().startswith("/") for line in lines):
+    if any(_is_opencode_slash_command_line(line) for line in lines):
         return Classification("modal", False, "opencode slash menu marker present")
     if not any("ask anything" in line.lower() or "│" in line or "┃" in line for line in lines):
         return Classification("unknown", False, "opencode input box marker not present")
     return Classification("normal", True, "opencode normal text-entry markers present")
+
+
+def _is_opencode_slash_command_line(line):
+    stripped = line.strip()
+    if not stripped.startswith("/"):
+        return False
+    parts = stripped.split(None, 1)
+    command = parts[0]
+    return len(command) > 1 and "/" not in command[1:] and command[1:].replace("-", "").isalpha()
 
 
 class ScreenRecognizer:

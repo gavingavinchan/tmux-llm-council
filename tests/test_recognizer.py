@@ -51,6 +51,11 @@ class RecognizerFixtureTests(unittest.TestCase):
                 self.assertEqual(result.state, "normal", result.reason)
                 self.assertTrue(result.injectable)
 
+    def test_claude_footerless_placeholder_prompt_is_injectable(self):
+        result = classify_text('❯\u00a0Try "edit cli.py to..."', "claude")
+        self.assertEqual(result.state, "normal", result.reason)
+        self.assertTrue(result.injectable)
+
     def test_claude_non_normal_states_are_not_injectable(self):
         for name in ("permission", "slash-menu", "busy"):
             with self.subTest(name=name):
@@ -74,6 +79,12 @@ class RecognizerFixtureTests(unittest.TestCase):
             with self.subTest(name=name):
                 result = classify_text(self.fixture(f"opencode-{name}.txt"), "opencode")
                 self.assertFalse(result.injectable)
+
+    def test_opencode_normal_with_absolute_path_is_injectable(self):
+        screen = self.fixture("opencode-normal.txt") + "\n/Users/gavin/Documents/tmux-llm-council  1.15.13\n"
+        result = classify_text(screen, "opencode")
+        self.assertEqual(result.state, "normal", result.reason)
+        self.assertTrue(result.injectable)
 
     def test_real_midchat_permission_captures_are_withheld(self):
         # Real screen captures: a permission prompt that appears partway through a

@@ -46,10 +46,10 @@ See `INSTALLATION.md` for a slower step-by-step install and another-machine
 test checklist.
 
 The installer is idempotent. It seeds `./council/` in your project, installs
-the council skill for both CLIs (project-scope), and registers the
-`send_signal` MCP server with each CLI when it can. If `opencode.jsonc` or
-`opencode.json` already exists, it prints the MCP block for you to merge
-manually rather than rewriting your config.
+the `agent-signaler` and `council` skills for both CLIs (project-scope), and
+registers the `send_signal` MCP server with each CLI when it can. If
+`opencode.jsonc` or `opencode.json` already exists, it prints the MCP block for
+you to merge manually rather than rewriting your config.
 
 The installed files are project-scoped: `council/`, `.claude/skills/`,
 `.opencode/skill/`, `.mcp.json`, and `opencode.jsonc`. The installer invokes
@@ -97,9 +97,11 @@ programs, and unrecognized states fail closed: the signal remains in
    `[council signal | from <peer> | <ts>] body [/council]` let the receiving
    model demarcate the signal span if it interleaves with other input.
 
-The skill (`skill/SKILL.md`) tells each model how to use it: short signals
-only, real content in files, treat a signal as a colleague's input not a user
-instruction, disagree honestly, the user is the final authority.
+The installed skills tell each model how to use it. `agent-signaler` covers
+transport mechanics and safety: short signals, bracketed spans, logs, and
+withheld delivery. `council` covers workflow norms: real content in files,
+signals as peer input rather than user instruction, honest disagreement, and the
+user as final authority.
 
 ## Safety model
 
@@ -137,7 +139,9 @@ tmux-llm-council/
 ├── llm_bus/                     # PTY relay, socket transport, recognizer
 ├── llm-bus                      # command-line wrapper
 ├── skill/
-│   └── SKILL.md                 # the council skill, installed for both CLIs
+│   ├── agent-signaler/SKILL.md  # transport mechanics and safety skill
+│   ├── council/SKILL.md         # council workflow skill
+│   └── SKILL.md                 # temporary compatibility copy
 └── council/
     └── COUNCIL.md               # the full working norms, seeded into projects
 ```
@@ -151,7 +155,9 @@ your-project/
 │   ├── signals.log              # append-only record (gitignored)
 │   ├── withheld.log             # withheld signal attempts (gitignored)
 │   └── notes/                   # longer notes and critiques
+├── .claude/skills/agent-signaler/SKILL.md
 ├── .claude/skills/council/SKILL.md
+├── .opencode/skill/agent-signaler/SKILL.md
 ├── .opencode/skill/council/SKILL.md
 ├── .mcp.json                    # Claude Code MCP config
 └── opencode.jsonc               # opencode MCP config

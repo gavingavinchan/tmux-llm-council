@@ -40,9 +40,10 @@ cd ~/my-project
 ~/tmux-llm-council/install.sh
 ```
 
-The installer seeds `council/`, installs the council skill for both CLIs, and
-registers MCP config where it can. It does not install Python packages for you;
-if `pyte` is missing, it warns and prints enough information to fix it.
+The installer seeds `council/`, installs the `agent-signaler` and `council`
+skills for both CLIs, and registers MCP config where it can. It does not install
+Python packages for you; if `pyte` is missing, it warns and prints enough
+information to fix it.
 
 If you are developing this tool with itself, run the installer from the repo with
 an explicit opt-in:

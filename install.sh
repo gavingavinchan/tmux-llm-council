@@ -7,7 +7,7 @@
 #
 # It will:
 #   - seed ./council/ with COUNCIL.md and .gitignore
-#   - install the council skill into .claude/skills/ and .opencode/skill/
+#   - install the agent-signaler and council skills for both CLIs
 #   - register the send_signal MCP server with Claude Code (.mcp.json)
 #   - register the send_signal MCP server with opencode (opencode.jsonc)
 #
@@ -62,11 +62,17 @@ mkdir -p council/notes
 [[ -f council/.gitignore ]] || cp "$REPO_DIR/council/.gitignore" council/.gitignore
 echo "  [ok] council/ seeded"
 
-# 2. Install the skill for both CLIs (project scope).
-mkdir -p .claude/skills/council .opencode/skill/council
-cp "$REPO_DIR/skill/SKILL.md" .claude/skills/council/SKILL.md
-cp "$REPO_DIR/skill/SKILL.md" .opencode/skill/council/SKILL.md
-echo "  [ok] skill installed for Claude Code and opencode"
+# 2. Install the skills for both CLIs (project scope).
+mkdir -p \
+  .claude/skills/agent-signaler \
+  .claude/skills/council \
+  .opencode/skill/agent-signaler \
+  .opencode/skill/council
+cp "$REPO_DIR/skill/agent-signaler/SKILL.md" .claude/skills/agent-signaler/SKILL.md
+cp "$REPO_DIR/skill/council/SKILL.md" .claude/skills/council/SKILL.md
+cp "$REPO_DIR/skill/agent-signaler/SKILL.md" .opencode/skill/agent-signaler/SKILL.md
+cp "$REPO_DIR/skill/council/SKILL.md" .opencode/skill/council/SKILL.md
+echo "  [ok] agent-signaler and council skills installed for Claude Code and opencode"
 
 # 3. Register MCP server with Claude Code.
 if command -v claude >/dev/null 2>&1; then
