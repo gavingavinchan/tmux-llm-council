@@ -16,6 +16,13 @@ class RecognizerFixtureTests(unittest.TestCase):
         self.assertEqual(result.state, "normal")
         self.assertTrue(result.injectable)
 
+    def test_claude_idle_after_chat_is_injectable(self):
+        # Conversation history renders past turns with "❯" too; the live input is
+        # the bottom-most one. Must still classify as normal.
+        result = classify_text(self.fixture("claude-normal-after-chat.txt"), "claude")
+        self.assertEqual(result.state, "normal", result.reason)
+        self.assertTrue(result.injectable)
+
     def test_claude_non_normal_states_are_not_injectable(self):
         for name in ("permission", "slash-menu", "busy"):
             with self.subTest(name=name):
@@ -39,6 +46,14 @@ class RecognizerFixtureTests(unittest.TestCase):
             with self.subTest(name=name):
                 result = classify_text(self.fixture(f"opencode-{name}.txt"), "opencode")
                 self.assertFalse(result.injectable)
+
+    def test_real_midchat_permission_captures_are_withheld(self):
+        # Real screen captures: a permission prompt that appears partway through a
+        # conversation must still be withheld (the safety-critical direction).
+        for profile in ("claude", "opencode"):
+            with self.subTest(profile=profile):
+                result = classify_text(self.fixture(f"{profile}-permission-midchat.txt"), profile)
+                self.assertFalse(result.injectable, result.reason)
 
     def test_pager_takeover_is_withheld_by_the_positive_gate(self):
         # An alt-screen pager/editor has no CLI footer, so positive recognition

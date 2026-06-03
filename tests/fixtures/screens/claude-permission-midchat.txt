@@ -1,0 +1,40 @@
+╭─── Claude Code v2.1.161 ─────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                        │
+│                 Welcome back Gavin!                │ Ask Claude to create a new app or clone a repository            │
+│                                                    │ ─────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ What's new                                                      │
+│                      ▝▜█████▛▘                     │ `OTEL_RESOURCE_ATTRIBUTES` values are now included as labels o… │
+│                        ▘▘ ▝▝                       │ `claude agents` rows now show `done/total` before the detail w… │
+│      Opus 4.8 with high effort · Claude Pro ·      │ `/mcp` now collapses claude.ai connectors you've never signed … │
+│      gavingavinchan@gmail.com's Organization       │ /release-notes for more                                         │
+│            /tmp/claude-1000/tmpjnb8_e72            │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                        
+                                                                                                                        
+❯ say hi                                                                                                                
+                                                                                                                        
+● Hi! 👋 How can I help you today?                                                                                      
+                                                                                                                        
+✻ Churned for 2s                                                                                                        
+                                                                                                                        
+❯ create /tmp/llmbus_v.txt with text x using the Write tool now                                                         
+                                                                                                                        
+● Write(/tmp/llmbus_v.txt)                                                                                              
+                                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Create file                                                                                                            
+ ../../llmbus_v.txt                                                                                                     
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 x                                                                                                                   
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to create llmbus_v.txt?                                                                                    
+ ❯ 1. Yes                                                                                                               
+   2. Yes, allow all edits in tmp/ during this session (shift+tab)                                                      
+   3. No                                                                                                                
+                                                                                                                        
+ Esc to cancel · Tab to amend                                                                                           
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        

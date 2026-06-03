@@ -66,10 +66,12 @@ def _classify_claude(lines):
     if "? for shortcuts" not in tail:
         return Classification("unknown", False, "Claude normal footer not in bottom region")
 
+    # The live input is the bottom-most "❯" line. Past conversation turns also
+    # render with "❯", so we cannot require exactly one -- we take the last.
     prompt_lines = [line.strip() for line in lines if line.strip().startswith("❯")]
-    if len(prompt_lines) != 1:
-        return Classification("unknown", False, "Claude prompt marker count is not exactly one")
-    prompt = prompt_lines[0]
+    if not prompt_lines:
+        return Classification("unknown", False, "no Claude prompt marker present")
+    prompt = prompt_lines[-1]
     if prompt.startswith("❯ 1.") or prompt.startswith("❯ /"):
         return Classification("modal", False, "Claude selection/menu prompt marker present")
     return Classification("normal", True, "Claude normal text-entry markers present")

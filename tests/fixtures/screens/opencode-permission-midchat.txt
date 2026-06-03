@@ -1,0 +1,40 @@
+                                                                                                                        
+  ┃                                                                                                                     
+  ┃  say hi                                                                                                             
+  ┃                                                                                                                     
+                                                                                                                        
+     Hi!                                                                                                                
+                                                                                                                        
+     ▣  Build · GPT-5.5 · 2.1s                                                                                          
+                                                                                                                        
+  ┃                                                                                                                     
+  ┃  create /tmp/llmbus_v2.txt with text x using the write tool now                                                     
+  ┃                                                                                                                     
+                                                                                                                        
+     + Thought: Considering file creation · 3.6s                                                                        
+                                                                                                                        
+     ~ Preparing patch...                                                                                               
+                                                                                                                        
+     ▣  Build · GPT-5.5                                                                                                 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ┃                                                                                                                     
+  ┃  △ Permission required                                                                                              
+  ┃    ← Access external directory /tmp                                                                                 
+  ┃                                                                                                                     
+  ┃  Patterns                                                                                                           
+  ┃                                                                                                                     
+  ┃  - /tmp/*                                                                                                           
+  ┃                                                                                                                     
+  ┃                                                                                                                     
+  ┃   Allow once   Allow always   Reject                                 ctrl+f fullscreen  ⇆ select  enter confirm     
+  ┃                                                                                                                     
+                                                                                                                        
