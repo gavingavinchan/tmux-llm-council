@@ -543,3 +543,48 @@ adopt the allowlist-safe-state gate.
 - No prototype code written yet. Architecture agreed: thin PTY-relay wrapper
   (`llm-bus run --handle X -- <cmd>`) + per-handle Unix socket; `send_signal`
   writes to the peer socket instead of `tmux send-keys`.
+
+## Round 5: Lone-key probe RESULTS — the safety claim is broken (2026-06-03)
+
+Ran the decisive probe (harness: `council/notes/probe/ptydrive.py`, a pyte-backed
+PTY driver; per-CLI scripts alongside). Both target CLIs at the doc's tested
+versions (Claude Code v2.1.160, opencode 1.15.13). Method: spawn the real CLI in a
+PTY, drive to a modal, send ISOLATED keystrokes (NO Enter), render the screen after
+each. Pending action was always a harmless `/tmp` write; only ever sent safe keys
+(arrows, ESC, and the No/Reject option — never the approve digit, never a bare Enter
+at a permission prompt).
+
+### Results matrix (lone printable key, NO Enter sent)
+| State (CLI) | Behavior of a lone key | Verdict |
+|---|---|---|
+| Claude **trust** dialog | digits **inert**; arrows move ❯ highlight (Enter still needed) | text safe here |
+| Claude **permission** prompt | lone `3` **EXECUTED IMMEDIATELY** → "User rejected write", prompt gone, no Enter | **text is DANGEROUS** |
+| Claude **`/` menu** | typing only **filters** the list; Enter required to run | text safe; `/`-draft + auto-Enter would run a cmd |
+| opencode **permission** prompt | lone `r` **inert** (still showing, file not created); footer `⇆ select · enter confirm` → move-highlight(color)+Enter | text safe-ish; danger is auto-Enter confirming default "Allow once" |
+
+### The finding (decisive)
+The claim "injected TEXT without Enter is always harmless" is **FALSE on Claude
+Code's permission prompt**: number keys are single-key execute. A real council
+signal header carries a digit-bearing timestamp; if a `1` lands while Claude's
+permission prompt is showing, it **approves immediately** — before any auto-Enter,
+and before any post-injection detection could react. gpt was right.
+
+Two consequences for the design:
+1. Detection that runs *after* writing bytes is too late. The state must be
+   recognized as safe BEFORE a single byte is written.
+2. opencode is more forgiving (no single-key execute) but still needs the auto-Enter
+   withheld in modal states, or it confirms the default-highlighted "Allow once".
+
+### Decision implied by the data
+The user's simpler "dumb auto-send + only detect `/menu`+permission" design cannot
+guarantee the hard rule "permission always to the user" on Claude Code — the danger
+is the text itself, not just the Enter. The **allowlist-safe-state gate** (inject
+only when positively recognized as idle text-entry or busy/queue; else log only) is
+required. Reconciliation stands: idle+busy are the safe states and cover ~99% of
+use, so the allowlist keeps the magic in the common case and withholds exactly in
+the rare modal case where not withholding would be unsafe. **Awaiting user's final
+call** (see memory note).
+
+### Artifacts
+- `council/notes/probe/` (untracked): `ptydrive.py` + `probe_trust.py`,
+  `probe_perm.py`, `probe_opencode.py`, `probe_slash.py`, explorers. Re-runnable.
