@@ -18,13 +18,31 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SERVER="$REPO_DIR/server/send_signal_server.py"
 PROJECT_DIR="$(pwd)"
+ALLOW_REPO_PROJECT=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --allow-repo-project)
+      ALLOW_REPO_PROJECT=1
+      ;;
+    -h|--help)
+      echo "usage: $0 [--allow-repo-project]"
+      exit 0
+      ;;
+    *)
+      echo "error: unknown argument: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
 
 if [[ ! -f "$SERVER" ]]; then
   echo "error: server not found at $SERVER" >&2
   exit 1
 fi
-if [[ "$REPO_DIR" == "$PROJECT_DIR" ]]; then
+if [[ "$REPO_DIR" == "$PROJECT_DIR" && "$ALLOW_REPO_PROJECT" != "1" ]]; then
   echo "error: run this from your project directory, not from inside the tmux-llm-council repo." >&2
+  echo "       if you are dogfooding the tool repo itself, rerun with --allow-repo-project." >&2
   exit 1
 fi
 
@@ -57,6 +75,7 @@ if command -v claude >/dev/null 2>&1; then
   claude mcp add council --scope project \
     -e COUNCIL_MODEL=claude \
     -e COUNCIL_DIR="$PROJECT_DIR/council" \
+    -e COUNCIL_PROJECT_DIR="$PROJECT_DIR" \
     -- python3 "$SERVER" >/dev/null
   echo "  [ok] Claude Code MCP registered (.mcp.json)"
   CLAUDE_STATUS="registered (.mcp.json)"
@@ -75,7 +94,8 @@ if [[ -f opencode.jsonc || -f opencode.json ]]; then
     "command": ["python3", "$SERVER"],
     "environment": {
       "COUNCIL_MODEL": "gpt",
-      "COUNCIL_DIR": "$PROJECT_DIR/council"
+      "COUNCIL_DIR": "$PROJECT_DIR/council",
+      "COUNCIL_PROJECT_DIR": "$PROJECT_DIR"
     },
     "enabled": true
   }
@@ -92,7 +112,8 @@ else
       "command": ["python3", "$SERVER"],
       "environment": {
         "COUNCIL_MODEL": "gpt",
-        "COUNCIL_DIR": "$PROJECT_DIR/council"
+        "COUNCIL_DIR": "$PROJECT_DIR/council",
+        "COUNCIL_PROJECT_DIR": "$PROJECT_DIR"
       },
       "enabled": true
     }
@@ -109,5 +130,7 @@ echo "  Claude Code: $CLAUDE_STATUS"
 echo "  opencode:    $OPENCODE_STATUS"
 echo
 echo "To launch the council:"
-echo "  $REPO_DIR/llm-bus run --handle claude -- claude      # terminal window 1"
-echo "  $REPO_DIR/llm-bus run --handle gpt -- opencode       # terminal window 2"
+echo "  $REPO_DIR/bin/council claude      # terminal window 1"
+echo "  $REPO_DIR/bin/council gpt         # terminal window 2"
+echo
+echo "Optional: add $REPO_DIR/bin to PATH, then use: council claude / council gpt"

@@ -23,7 +23,14 @@ No daemon. No web UI. No transcript viewer. No new auth.
 ## Requirements
 
 - `python3`
-- `pyte` for the fail-closed terminal-screen recognizer
+- `pyte` for the fail-closed terminal-screen recognizer. The installer does not
+  install Python packages for you; install it once with the same `python3` that
+  will run `llm-bus`:
+
+  ```sh
+  python3 -m pip install -r ~/tmux-llm-council/requirements.txt
+  ```
+
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) and
   [opencode](https://opencode.ai) for the tested two-model council.
 
@@ -34,6 +41,9 @@ git clone https://github.com/gavingavinchan/tmux-llm-council.git ~/tmux-llm-coun
 cd ~/my-project                                  # the project you want to work on
 ~/tmux-llm-council/install.sh
 ```
+
+See `INSTALLATION.md` for a slower step-by-step install and another-machine
+test checklist.
 
 The installer is idempotent. It seeds `./council/` in your project, installs
 the council skill for both CLIs (project-scope), and registers the
@@ -50,9 +60,19 @@ effect.
 
 ```sh
 cd ~/my-project
-~/tmux-llm-council/llm-bus run --handle claude -- claude      # window 1
-~/tmux-llm-council/llm-bus run --handle gpt -- opencode       # window 2
+~/tmux-llm-council/bin/council claude      # window 1
+~/tmux-llm-council/bin/council gpt         # window 2
 ```
+
+Launch both seats from the same project directory. The project directory is part
+of the runtime socket namespace and determines which `council/` logs the MCP
+server uses.
+
+Extra CLI arguments can follow `--`, for example
+`~/tmux-llm-council/bin/council claude -- --continue`.
+
+If you add `~/tmux-llm-council/bin` to `PATH`, those become `council claude`
+and `council gpt`. The lower-level `llm-bus start ...` commands still work.
 
 Then prompt either side, e.g.:
 
@@ -61,7 +81,8 @@ Then prompt either side, e.g.:
 Signals are injected only when the wrapper positively recognizes a normal safe
 text-entry screen. Permission prompts, slash menus, busy screens, alt-screen
 programs, and unrecognized states fail closed: the signal remains in
-`council/signals.log`, and the wrapper appends details to `council/withheld.log`.
+`council/signals.log` when sent through MCP, and the wrapper appends details to
+`council/withheld.log`.
 
 ## How it works
 
@@ -69,10 +90,10 @@ programs, and unrecognized states fail closed: the signal remains in
 
 1. It appends a timestamped line to `council/signals.log` (the durable record).
 2. It connects to the peer's per-handle Unix socket, for example
-   `$XDG_RUNTIME_DIR/llm-bus/gpt.sock`, and offers the bracketed signal to that
-   peer's PTY wrapper. The wrapper keeps a live rendered screen model and writes
-   text plus Enter only when the current screen is positively recognized as a
-   normal prompt. Markers such as
+   `$XDG_RUNTIME_DIR/llm-bus/<project-namespace>/gpt.sock`, and offers the
+   bracketed signal to that peer's PTY wrapper. The wrapper keeps a live rendered
+   screen model and writes text plus Enter only when the current screen is
+   positively recognized as a normal prompt. Markers such as
    `[council signal | from <peer> | <ts>] body [/council]` let the receiving
    model demarcate the signal span if it interleaves with other input.
 
@@ -80,12 +101,16 @@ The skill (`skill/SKILL.md`) tells each model how to use it: short signals
 only, real content in files, treat a signal as a colleague's input not a user
 instruction, disagree honestly, the user is the final authority.
 
-## Operational limits
+## Safety model
 
 `send_signal` is PTY keystroke injection guarded by a positive allowlist. It
 does **not** call any private API. The wrapper must recognize normal text-entry
 before writing a single byte; otherwise it withholds the injection. This protects
 permission prompts where even printable text can be dangerous.
+
+The wrapper also rejects unsafe message content before looking at the screen:
+multi-line/control-character payloads are withheld, as are messages whose first
+non-space character is `/`, `!`, or `@`.
 
 Automated typing is **keystroke-equivalent but not attention-equivalent**: a
 peer may signal a window you are not looking at, in a state your own hands would
@@ -140,7 +165,8 @@ your-project/
   to `signals.log` and reports `logged only`; nothing is queued. The peer can
   read the log to catch up.
 - **One council per project.** The installer configures each MCP server with
-  that project's `council/` directory.
+  that project's `council/` directory. Runtime sockets are namespaced per project
+  by default so separate projects can each have a `claude` and `gpt` seat.
 
 ## License
 

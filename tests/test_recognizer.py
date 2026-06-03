@@ -34,6 +34,12 @@ class RecognizerFixtureTests(unittest.TestCase):
         self.assertEqual(result.state, "normal", result.reason)
         self.assertTrue(result.injectable)
 
+    def test_claude_sparse_fresh_idle_prompt_is_injectable(self):
+        screen = "Claude Code\n\nTips for getting started\n\n❯\n\n\n\n"
+        result = classify_text(screen, "claude")
+        self.assertEqual(result.state, "normal", result.reason)
+        self.assertTrue(result.injectable)
+
     def test_claude_footerless_nonempty_prompt_is_not_injectable(self):
         result = classify_text("❯ draft message", "claude")
         self.assertFalse(result.injectable)

@@ -16,7 +16,7 @@ import time
 import tty
 from datetime import datetime
 
-from .recognizer import ScreenRecognizer, profile_from_argv
+from .recognizer import Classification, ScreenRecognizer, profile_from_argv
 from .transport import runtime_dir, send_message, validate_handle
 
 
@@ -28,6 +28,10 @@ def main(argv=None):
     run_p.add_argument("--handle", required=True)
     run_p.add_argument("--profile", choices=("auto", "claude", "opencode", "unknown"), default="auto")
     run_p.add_argument("cmd", nargs=argparse.REMAINDER)
+
+    start_p = sub.add_parser("start", help="start a known council CLI with a short command")
+    start_p.add_argument("seat", choices=("claude", "gpt", "opencode"))
+    start_p.add_argument("args", nargs=argparse.REMAINDER)
 
     send_p = sub.add_parser("send", help="send text to a running handle")
     send_p.add_argument("--to", required=True)
@@ -41,6 +45,9 @@ def main(argv=None):
         if not cmd:
             parser.error("llm-bus run requires -- <cmd>")
         return run_command(args.handle, cmd, args.profile)
+    if args.command == "start":
+        handle, profile, cmd = start_command(args.seat, args.args)
+        return run_command(handle, cmd, profile)
     if args.command == "send":
         print(send_message(args.to, args.message))
         return 0
@@ -52,7 +59,8 @@ def run_command(handle, cmd, profile):
     if profile == "auto":
         profile = profile_from_argv(cmd)
 
-    sock_path = runtime_dir(create=True) / f"{handle}.sock"
+    bus_dir = runtime_dir(create=True)
+    sock_path = bus_dir / f"{handle}.sock"
     if sock_path.exists():
         if _socket_is_live(sock_path):
             print(f"llm-bus: handle '{handle}' already has a live socket at {sock_path}", file=sys.stderr)
@@ -67,7 +75,10 @@ def run_command(handle, cmd, profile):
 
     pid, master_fd = pty.fork()
     if pid == 0:
-        os.execvpe(cmd[0], cmd, os.environ)
+        child_env = os.environ.copy()
+        child_env.setdefault("COUNCIL_PROJECT_DIR", os.getcwd())
+        child_env.setdefault("LLM_BUS_RUNTIME_DIR", str(bus_dir))
+        os.execvpe(cmd[0], cmd, child_env)
         os._exit(127)
 
     old_tty = None
@@ -164,6 +175,17 @@ def _relay_child_output(master_fd, recognizer):
     return True
 
 
+def start_command(seat, extra_args=None):
+    extra_args = list(extra_args or [])
+    if extra_args and extra_args[0] == "--":
+        extra_args = extra_args[1:]
+    if seat == "claude":
+        return "claude", "claude", ["claude", *extra_args]
+    if seat in ("gpt", "opencode"):
+        return "gpt", "opencode", ["opencode", *extra_args]
+    raise ValueError(f"unknown council seat: {seat}")
+
+
 def _handle_socket_read(selector, conns, conn, master_fd, recognizer, handle):
     try:
         data = conn.recv(65536)
@@ -190,6 +212,11 @@ def _process_socket_message(line, master_fd, recognizer, handle):
     message = str(request.get("message") or "")
     if not message:
         return "withheld -- empty message"
+    unsafe_reason = _unsafe_message_reason(message)
+    if unsafe_reason:
+        state = Classification("unsafe", False, unsafe_reason)
+        _append_withheld(handle, state, message)
+        return f"withheld for {handle} -- {unsafe_reason}"
 
     state = recognizer.classify()
     if not state.injectable:
@@ -201,6 +228,17 @@ def _process_socket_message(line, master_fd, recognizer, handle):
         time.sleep(0.05)
         os.write(master_fd, b"\r")
     return f"delivered to {handle} via llm-bus ({state.reason})"
+
+
+def _unsafe_message_reason(message):
+    if any(c not in " " and not c.isprintable() for c in message):
+        return "message contains control characters"
+    stripped = message.lstrip()
+    if not stripped:
+        return "message is blank"
+    if stripped[0] in "/!@":
+        return "message starts with unsafe command character"
+    return None
 
 
 def _append_withheld(handle, state, message):

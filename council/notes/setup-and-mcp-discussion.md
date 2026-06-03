@@ -40,16 +40,13 @@ Sanity checks if something's off:
    `COUNCIL_MODEL=X` into the child env, so the MCP config becomes identical for both
    CLIs and the handle is the only thing that ever differs. (Keep baked env as a
    fallback for running a CLI without the wrapper.) — recommend doing this.
-2. **Repo-as-project vs separate project.** `install.sh` refuses to run inside the
-   tmux-llm-council repo, but we *are* running the council inside it (that's why MCP
-   was never registered until now). Decide: (a) relax `install.sh` to support
-   repo-as-project, or (b) always run the council from a separate project dir and
-   treat this repo purely as the tool. (b) is cleaner long-term.
+2. **Repo-as-project vs separate project.** Release direction: default to separate
+   project dirs, but allow dogfooding the tool repo with an explicit
+   `install.sh --allow-repo-project` opt-in.
 3. **Launch ergonomics.** Two manual `llm-bus run` commands after every reboot. Worth
    a helper? Options: a small launcher script, or systemd user services per handle.
    (A tmux launcher would defeat the purpose.)
-4. **Dependency install.** `pyte` must be importable by the *same* python3 that runs
-   `llm-bus`. Add `pip install pyte` (or a `requirements.txt`) to `install.sh`, and
-   pin the interpreter so the wrapper and MCP server never diverge.
+4. **Dependency install.** Release direction: document `requirements.txt` and warn
+   if `pyte` is missing; do not mutate the user's Python environment automatically.
 5. **MCP vs CLI:** settled — keep both. MCP for ergonomics, `llm-bus send` as the
    universal fallback; the skill documents both.

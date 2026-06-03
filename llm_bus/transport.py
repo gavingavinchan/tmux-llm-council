@@ -1,6 +1,7 @@
 """Shared Unix-socket transport helpers for llm-bus."""
 
 import json
+import hashlib
 import os
 import re
 import socket
@@ -23,6 +24,7 @@ def runtime_dir(create=False):
     else:
         base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/llm-bus-{os.getuid()}"
         path = Path(base) / "llm-bus" if os.environ.get("XDG_RUNTIME_DIR") else Path(base)
+        path = path / runtime_namespace()
     if create:
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
@@ -30,6 +32,16 @@ def runtime_dir(create=False):
         except OSError:
             pass
     return path
+
+
+def runtime_namespace():
+    configured = os.environ.get("LLM_BUS_NAMESPACE")
+    if configured:
+        return validate_handle(configured)
+    project = os.path.abspath(os.environ.get("COUNCIL_PROJECT_DIR") or os.getcwd())
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "-", Path(project).name).strip("-.") or "project"
+    digest = hashlib.sha256(project.encode()).hexdigest()[:12]
+    return f"{name}-{digest}"
 
 
 def socket_path(handle):

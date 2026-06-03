@@ -94,6 +94,28 @@ class CliDeliveryTests(unittest.TestCase):
             finally:
                 self.stop_wrapper(proc)
 
+    def test_run_rejects_unsafe_messages_before_delivery(self):
+        cases = [
+            ("line one\nline two", b"line one"),
+            ("escape \x1b[31mred", b"escape"),
+            ("/help", b"/help"),
+            (" !bash", b"!bash"),
+            ("@file", b"@file"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, capture, env = self.run_wrapper(tmp, "unsafe", "normal")
+            try:
+                for message, needle in cases:
+                    with self.subTest(message=message):
+                        result = self.send(env, "unsafe", message)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("withheld", result.stdout)
+                        time.sleep(0.1)
+                        data = capture.read_bytes() if capture.exists() else b""
+                        self.assertNotIn(needle, data)
+            finally:
+                self.stop_wrapper(proc)
+
 
 if __name__ == "__main__":
     unittest.main()

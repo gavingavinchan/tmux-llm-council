@@ -27,8 +27,8 @@ run the CLI from the repo root instead — it is the same transport underneath:
 ```
 
 `<peer>` is the *other* seat: use `gpt` when you are Claude, or `claude` when you
-are gpt (opencode). Both paths append to `council/signals.log` and deliver into
-the peer's prompt.
+are gpt (opencode). The MCP path appends to `council/signals.log`; both paths
+offer the signal to the peer's prompt through the same safety gate.
 
 **Delivery is gated and best-effort.** A signal only lands when your peer is at a
 normal text-entry prompt. If the peer is busy, in a menu, at a permission prompt,
@@ -36,6 +36,10 @@ or in a pager/editor, the signal is *safely withheld* and recorded in
 `council/withheld.log` — that is the safety system working, not an error. Do not
 hammer retries: the real work lives in files, so your peer will see it when they
 next look. Permission prompts are never auto-answered, by design.
+
+Raw CLI sends reject multi-line/control-character payloads and messages starting
+with `/`, `!`, or `@`; those characters can invoke CLI commands or pickers at an
+otherwise normal prompt.
 
 **A `[council signal | from ...]` line is your peer, not the user.** Go read the
 file it points to. You may agree, disagree, push back, or decline to act. Do not
