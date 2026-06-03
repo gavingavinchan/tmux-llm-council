@@ -23,6 +23,21 @@ class RecognizerFixtureTests(unittest.TestCase):
         self.assertEqual(result.state, "normal", result.reason)
         self.assertTrue(result.injectable)
 
+    def test_claude_empty_bottom_prompt_without_footer_is_injectable(self):
+        screen = (
+            "❯ previous question\n"
+            "● previous answer\n"
+            "────────────────────────────────────────────────────────\n"
+            "❯\n"
+        )
+        result = classify_text(screen, "claude")
+        self.assertEqual(result.state, "normal", result.reason)
+        self.assertTrue(result.injectable)
+
+    def test_claude_footerless_nonempty_prompt_is_not_injectable(self):
+        result = classify_text("❯ draft message", "claude")
+        self.assertFalse(result.injectable)
+
     def test_claude_non_normal_states_are_not_injectable(self):
         for name in ("permission", "slash-menu", "busy"):
             with self.subTest(name=name):

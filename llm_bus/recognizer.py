@@ -56,24 +56,26 @@ def classify_text(text, profile, *, stable=True):
 
 
 def _classify_claude(lines):
-    tail = _tail(lines)
+    tail_lines = [line.strip() for line in lines if line.strip()][-TAIL_LINES:]
+    tail = "\n".join(tail_lines).lower()
     if "esc to interrupt" in tail:
         return Classification("busy", False, "busy state is not validated for injection")
     # Footer phrases that only appear on modal chrome (permission / trust dialogs).
     if "esc to cancel" in tail or "enter to confirm" in tail or "tab to amend" in tail:
         return Classification("modal", False, "Claude modal footer present")
-    # Positive gate: the normal footer must be in the bottom region.
-    if "? for shortcuts" not in tail:
-        return Classification("unknown", False, "Claude normal footer not in bottom region")
 
     # The live input is the bottom-most "❯" line. Past conversation turns also
     # render with "❯", so we cannot require exactly one -- we take the last.
-    prompt_lines = [line.strip() for line in lines if line.strip().startswith("❯")]
+    prompt_lines = [line for line in tail_lines if line.startswith("❯")]
     if not prompt_lines:
         return Classification("unknown", False, "no Claude prompt marker present")
     prompt = prompt_lines[-1]
     if prompt.startswith("❯ 1.") or prompt.startswith("❯ /"):
         return Classification("modal", False, "Claude selection/menu prompt marker present")
+    if "? for shortcuts" not in tail:
+        if prompt == "❯":
+            return Classification("normal", True, "Claude empty bottom prompt marker present")
+        return Classification("unknown", False, "Claude normal footer not in bottom region")
     return Classification("normal", True, "Claude normal text-entry markers present")
 
 
