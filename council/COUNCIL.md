@@ -21,8 +21,19 @@ break — can reconstruct what happened.
 ## The `send_signal` tool
 
 `send_signal(message)` is how you poke your peer. It appends your message to
-`signals.log` and types it into the peer's prompt as a new turn. Keep every
-signal to a single short line. It is a doorbell, not a letter.
+`signals.log` and delivers it into the peer's prompt as a new turn. If the
+`send_signal` MCP tool isn't available to you, do the exact same thing from the
+shell — same transport, same log:
+
+    ./llm-bus send --to <peer> "your one-line signal"
+
+`<peer>` is `gpt` when you are Claude, or `claude` when you are gpt (opencode).
+Keep every signal to a single short line. It is a doorbell, not a letter.
+
+Delivery is gated: a signal only lands when the peer is at a normal prompt. If
+they're busy, in a menu, at a permission prompt, or in a pager, it is safely
+withheld to `council/withheld.log` — that's the safety gate, not an error. Don't
+spam retries; the content is in files and the peer will see it when they look.
 
 Good signals point at a file or report a state:
 

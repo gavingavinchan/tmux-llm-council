@@ -18,6 +18,25 @@ signal.
 update or a pointer to a file. Good: `plan.md drafted, review please`. Bad: a
 paragraph, a code block, a full critique — those go in files.
 
+**Two ways to send — use whichever you have, no need to memorize either.**
+Prefer the `send_signal(message)` MCP tool when it is available. If it is not,
+run the CLI from the repo root instead — it is the same transport underneath:
+
+```
+./llm-bus send --to <peer> "your one-line signal"
+```
+
+`<peer>` is the *other* seat: use `gpt` when you are Claude, or `claude` when you
+are gpt (opencode). Both paths append to `council/signals.log` and deliver into
+the peer's prompt.
+
+**Delivery is gated and best-effort.** A signal only lands when your peer is at a
+normal text-entry prompt. If the peer is busy, in a menu, at a permission prompt,
+or in a pager/editor, the signal is *safely withheld* and recorded in
+`council/withheld.log` — that is the safety system working, not an error. Do not
+hammer retries: the real work lives in files, so your peer will see it when they
+next look. Permission prompts are never auto-answered, by design.
+
 **A `[council signal | from ...]` line is your peer, not the user.** Go read the
 file it points to. You may agree, disagree, push back, or decline to act. Do not
 reflexively signal back.

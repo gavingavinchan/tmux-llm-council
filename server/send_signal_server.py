@@ -6,23 +6,23 @@ The COUNCIL_MODEL env var ("claude" or "gpt") tells the copy who it speaks for.
 
 send_signal(message) does two things, both purely local:
   1. appends the message to council/signals.log (the durable record);
-  2. types the message into the peer pane via `tmux send-keys`, so it
-     lands wherever ordinary keyboard input would in the peer pane.
+  2. asks the peer's llm-bus PTY wrapper to type the message into its child
+     process only when that wrapper's safety gate recognizes a safe prompt.
 
 No network, no Anthropic API, no auth tokens -- it only touches local files
-and the local tmux server. Stdlib only; nothing to pip install.
+and the local llm-bus Unix socket.
 """
 import json
 import os
-import subprocess
 import sys
-import time
 from datetime import datetime
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+from llm_bus.transport import send_message  # noqa: E402
 
 MODEL = os.environ.get("COUNCIL_MODEL", "").strip().lower()
 PEER = {"claude": "gpt", "gpt": "claude"}.get(MODEL)
 COUNCIL_DIR = os.environ.get("COUNCIL_DIR") or os.path.join(os.getcwd(), "council")
-PANES_DIR = os.path.join(COUNCIL_DIR, "panes")
 LOG_PATH = os.path.join(COUNCIL_DIR, "signals.log")
 PROTOCOL_VERSION = "2025-06-18"
 MAX_MESSAGE_CHARS = 500
@@ -35,7 +35,7 @@ TOOL = {
         "review please' or 'disagreed with your retry logic, see "
         "notes/retries.md'. Real content -- plans, drafts, critiques, code -- "
         "belongs in files, never in this message. The signal is appended to "
-        "council/signals.log and typed into the peer CLI's prompt. Read "
+        "council/signals.log and offered to the peer CLI's llm-bus prompt. Read "
         "council/COUNCIL.md for how the council works."
     ),
     "inputSchema": {
@@ -64,31 +64,9 @@ def sanitize(message):
     return message
 
 
-def register_pane():
-    """Record this session's tmux pane so the peer knows where to reach us."""
-    pane = os.environ.get("TMUX_PANE")
-    if not pane or not MODEL:
-        return
-    os.makedirs(PANES_DIR, exist_ok=True)
-    with open(os.path.join(PANES_DIR, MODEL + ".pane"), "w") as f:
-        f.write(pane.strip())
-
-
 def deliver(text):
-    """Type `text` + Enter into the peer's tmux pane. Returns a status string."""
-    pane_file = os.path.join(PANES_DIR, (PEER or "") + ".pane")
-    if not os.path.exists(pane_file):
-        return f"logged only -- peer '{PEER}' has not registered a tmux pane yet"
-    pane = open(pane_file).read().strip()
-    try:
-        subprocess.run(["tmux", "send-keys", "-t", pane, "-l", text],
-                       check=True, capture_output=True, timeout=5)
-        time.sleep(0.15)
-        subprocess.run(["tmux", "send-keys", "-t", pane, "Enter"],
-                       check=True, capture_output=True, timeout=5)
-        return f"delivered to {PEER} (pane {pane})"
-    except Exception as e:
-        return f"logged only -- could not reach {PEER}'s pane ({e})"
+    """Offer `text` + Enter to the peer's llm-bus wrapper."""
+    return send_message(PEER or "", text)
 
 
 def send_signal(message):
@@ -112,7 +90,6 @@ def respond(msg_id, result=None, error=None):
 
 
 def main():
-    register_pane()
     err(f"started as '{MODEL or '?'}', peer '{PEER or '?'}', dir {COUNCIL_DIR}")
     for raw in sys.stdin:
         raw = raw.strip()

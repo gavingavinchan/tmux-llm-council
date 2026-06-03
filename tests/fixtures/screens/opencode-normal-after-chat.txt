@@ -1,0 +1,9 @@
+  ┃
+  ┃  reply with exactly: hi
+  ┃
+     hi
+     ▣  Build · GPT-5.5 · 3.4s
+  ┃
+  ┃  Build · GPT-5.5 OpenAI · high
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                          6.5K (2%)  ctrl+p commands

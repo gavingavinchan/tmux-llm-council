@@ -1,0 +1,239 @@
+"""Command-line entrypoint for the PTY relay wrapper."""
+
+import argparse
+import errno
+import fcntl
+import json
+import os
+import pty
+import selectors
+import signal
+import socket
+import struct
+import sys
+import termios
+import time
+import tty
+from datetime import datetime
+
+from .recognizer import ScreenRecognizer, profile_from_argv
+from .transport import runtime_dir, send_message, validate_handle
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="llm-bus")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run_p = sub.add_parser("run", help="run a command behind a PTY relay")
+    run_p.add_argument("--handle", required=True)
+    run_p.add_argument("--profile", choices=("auto", "claude", "opencode", "unknown"), default="auto")
+    run_p.add_argument("cmd", nargs=argparse.REMAINDER)
+
+    send_p = sub.add_parser("send", help="send text to a running handle")
+    send_p.add_argument("--to", required=True)
+    send_p.add_argument("message")
+
+    args = parser.parse_args(argv)
+    if args.command == "run":
+        cmd = args.cmd
+        if cmd and cmd[0] == "--":
+            cmd = cmd[1:]
+        if not cmd:
+            parser.error("llm-bus run requires -- <cmd>")
+        return run_command(args.handle, cmd, args.profile)
+    if args.command == "send":
+        print(send_message(args.to, args.message))
+        return 0
+    return 2
+
+
+def run_command(handle, cmd, profile):
+    validate_handle(handle)
+    if profile == "auto":
+        profile = profile_from_argv(cmd)
+
+    sock_path = runtime_dir(create=True) / f"{handle}.sock"
+    if sock_path.exists():
+        if _socket_is_live(sock_path):
+            print(f"llm-bus: handle '{handle}' already has a live socket at {sock_path}", file=sys.stderr)
+            return 1
+        sock_path.unlink()
+
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(str(sock_path))
+    os.chmod(sock_path, 0o600)
+    listener.listen(20)
+    listener.setblocking(False)
+
+    pid, master_fd = pty.fork()
+    if pid == 0:
+        os.execvpe(cmd[0], cmd, os.environ)
+        os._exit(127)
+
+    old_tty = None
+    stdin_is_tty = sys.stdin.isatty()
+    if stdin_is_tty:
+        old_tty = termios.tcgetattr(sys.stdin.fileno())
+        tty.setraw(sys.stdin.fileno())
+
+    columns, rows = _terminal_size(sys.stdin.fileno() if stdin_is_tty else sys.stdout.fileno())
+    _set_winsize(master_fd, columns, rows)
+    recognizer = ScreenRecognizer(profile, columns=columns, rows=rows)
+
+    selector = selectors.DefaultSelector()
+    selector.register(master_fd, selectors.EVENT_READ, "pty")
+    selector.register(listener, selectors.EVENT_READ, "listen")
+    if not sys.stdin.closed:
+        selector.register(sys.stdin.fileno(), selectors.EVENT_READ, "stdin")
+    conns = {}
+
+    def on_winch(signum, frame):
+        new_columns, new_rows = _terminal_size(sys.stdin.fileno() if stdin_is_tty else sys.stdout.fileno())
+        _set_winsize(master_fd, new_columns, new_rows)
+        recognizer.resize(new_columns, new_rows)
+        try:
+            os.kill(pid, signal.SIGWINCH)
+        except OSError:
+            pass
+
+    old_winch = signal.getsignal(signal.SIGWINCH)
+    signal.signal(signal.SIGWINCH, on_winch)
+
+    try:
+        while True:
+            try:
+                exited, status = os.waitpid(pid, os.WNOHANG)
+                if exited:
+                    return os.waitstatus_to_exitcode(status)
+            except ChildProcessError:
+                return 0
+
+            for key, _ in selector.select(0.1):
+                kind = key.data
+                if kind == "pty":
+                    if not _relay_child_output(master_fd, recognizer):
+                        _, status = os.waitpid(pid, 0)
+                        return os.waitstatus_to_exitcode(status)
+                elif kind == "stdin":
+                    data = os.read(sys.stdin.fileno(), 65536)
+                    if data:
+                        os.write(master_fd, data)
+                    else:
+                        selector.unregister(sys.stdin.fileno())
+                elif kind == "listen":
+                    conn, _ = listener.accept()
+                    conn.setblocking(False)
+                    conns[conn.fileno()] = bytearray()
+                    selector.register(conn, selectors.EVENT_READ, conn)
+                else:
+                    conn = kind
+                    if not _handle_socket_read(selector, conns, conn, master_fd, recognizer, handle):
+                        try:
+                            selector.unregister(conn)
+                        except Exception:
+                            pass
+                        conns.pop(conn.fileno(), None)
+                        conn.close()
+    finally:
+        signal.signal(signal.SIGWINCH, old_winch)
+        if old_tty is not None:
+            termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, old_tty)
+        for fd in list(conns):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        listener.close()
+        try:
+            sock_path.unlink()
+        except OSError:
+            pass
+
+
+def _relay_child_output(master_fd, recognizer):
+    try:
+        data = os.read(master_fd, 65536)
+    except OSError as exc:
+        if exc.errno == errno.EIO:
+            return False
+        raise
+    if not data:
+        return False
+    recognizer.feed(data)
+    os.write(sys.stdout.fileno(), data)
+    return True
+
+
+def _handle_socket_read(selector, conns, conn, master_fd, recognizer, handle):
+    try:
+        data = conn.recv(65536)
+    except BlockingIOError:
+        return True
+    if not data:
+        return False
+    buf = conns[conn.fileno()]
+    buf.extend(data)
+    while b"\n" in buf:
+        line, _, rest = bytes(buf).partition(b"\n")
+        conns[conn.fileno()] = bytearray(rest)
+        status = _process_socket_message(line, master_fd, recognizer, handle)
+        conn.sendall(json.dumps({"status": status}).encode() + b"\n")
+        return False
+    return True
+
+
+def _process_socket_message(line, master_fd, recognizer, handle):
+    try:
+        request = json.loads(line.decode())
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return "withheld -- invalid llm-bus request"
+    message = str(request.get("message") or "")
+    if not message:
+        return "withheld -- empty message"
+
+    state = recognizer.classify()
+    if not state.injectable:
+        _append_withheld(handle, state, message)
+        return f"withheld for {handle} -- {state.reason}"
+
+    os.write(master_fd, message.encode())
+    if request.get("enter", True):
+        time.sleep(0.05)
+        os.write(master_fd, b"\r")
+    return f"delivered to {handle} via llm-bus ({state.reason})"
+
+
+def _append_withheld(handle, state, message):
+    council_dir = os.environ.get("COUNCIL_DIR") or os.path.join(os.getcwd(), "council")
+    os.makedirs(council_dir, exist_ok=True)
+    path = os.path.join(council_dir, "withheld.log")
+    stamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"[{stamp}] {handle}: {state.state}: {state.reason}: {message}\n")
+
+
+def _terminal_size(fd):
+    try:
+        rows, columns, _, _ = struct.unpack("HHHH", fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\0" * 8))
+    except OSError:
+        rows, columns = 40, 120
+    return columns or 120, rows or 40
+
+
+def _set_winsize(fd, columns, rows):
+    winsize = struct.pack("HHHH", rows, columns, 0, 0)
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, winsize)
+
+
+def _socket_is_live(path):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.2)
+            sock.connect(str(path))
+            return True
+    except OSError:
+        return False
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

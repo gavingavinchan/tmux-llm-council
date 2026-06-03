@@ -1,0 +1,99 @@
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+LLM_BUS = ROOT / "llm-bus"
+FAKE_CLI = ROOT / "tests" / "fixtures" / "fake_cli.py"
+
+
+class CliDeliveryTests(unittest.TestCase):
+    def run_wrapper(self, tmp, handle, mode):
+        capture = Path(tmp) / f"{handle}.capture"
+        runtime = Path(tmp) / "runtime"
+        council = Path(tmp) / "council"
+        env = os.environ.copy()
+        env["LLM_BUS_RUNTIME_DIR"] = str(runtime)
+        env["COUNCIL_DIR"] = str(council)
+        env["PYTHONPATH"] = str(ROOT)
+        proc = subprocess.Popen(
+            [sys.executable, str(LLM_BUS), "run", "--handle", handle, "--profile", "claude", "--", sys.executable, str(FAKE_CLI), str(capture), mode],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
+        sock = runtime / f"{handle}.sock"
+        deadline = time.time() + 5
+        while time.time() < deadline and not sock.exists():
+            if proc.poll() is not None:
+                raise AssertionError(proc.stderr.read().decode("utf-8", "replace"))
+            time.sleep(0.05)
+        self.assertTrue(sock.exists(), "socket was not created")
+        time.sleep(0.5)
+        return proc, capture, env
+
+    def stop_wrapper(self, proc):
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=3)
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            if stream:
+                stream.close()
+
+    def send(self, env, handle, message):
+        return subprocess.run(
+            [sys.executable, str(LLM_BUS), "send", "--to", handle, message],
+            text=True,
+            capture_output=True,
+            timeout=5,
+            env=env,
+            check=False,
+        )
+
+    def test_run_delivers_when_normal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, capture, env = self.run_wrapper(tmp, "normal", "normal")
+            try:
+                result = self.send(env, "normal", "hello from test")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("delivered", result.stdout)
+                deadline = time.time() + 3
+                data = b""
+                while time.time() < deadline:
+                    if capture.exists():
+                        data = capture.read_bytes()
+                    if b"hello from test\n" in data:
+                        break
+                    time.sleep(0.05)
+                self.assertIn(b"hello from test\n", data)
+            finally:
+                self.stop_wrapper(proc)
+
+    def test_run_withholds_when_not_normal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, capture, env = self.run_wrapper(tmp, "blocked", "permission")
+            try:
+                result = self.send(env, "blocked", "do not type 123")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("withheld", result.stdout)
+                time.sleep(0.2)
+                data = capture.read_bytes() if capture.exists() else b""
+                self.assertNotIn(b"do not type 123", data)
+                withheld = Path(env["COUNCIL_DIR"]) / "withheld.log"
+                self.assertTrue(withheld.exists())
+                self.assertIn("do not type 123", withheld.read_text(encoding="utf-8"))
+            finally:
+                self.stop_wrapper(proc)
+
+
+if __name__ == "__main__":
+    unittest.main()

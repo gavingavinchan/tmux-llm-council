@@ -1,0 +1,8 @@
+Commands
+
+/init        Initialize a new CLAUDE.md file
+/help        Show help
+/model       Select model
+
+? for shortcuts
+❯ /

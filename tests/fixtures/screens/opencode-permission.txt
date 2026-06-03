@@ -1,0 +1,5 @@
+△ Permission required
+
+Allow once   Allow always   Reject
+
+⇆ select · enter confirm

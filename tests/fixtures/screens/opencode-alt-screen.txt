@@ -1,0 +1,10 @@
+commit 1a2b3c4 (HEAD -> main)
+Author: someone <someone@example.com>
+
+    do the thing
+
+diff --git a/x.py b/x.py
+@@ -1,2 +1,2 @@
+-old line
++new line
+(END)

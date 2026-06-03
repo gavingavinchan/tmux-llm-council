@@ -1,0 +1,9 @@
+/agents      Switch agent
+/connect     Connect provider
+/help        Show help
+
+╭────────────────────────────────────────╮
+│ /                                      │
+╰────────────────────────────────────────╯
+
+tab agents · ctrl+p commands

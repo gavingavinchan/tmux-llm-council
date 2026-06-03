@@ -1,0 +1,143 @@
+"""Fail-closed terminal screen recognizer for safe signal injection.
+
+The safety property is intentionally asymmetric: only positively recognized normal
+text-entry screens are injectable. Everything else is non-injectable.
+
+Two design notes worth keeping in mind:
+
+* We do NOT veto on the alternate-screen buffer. Full-screen TUIs (opencode, and many
+  others) live in the alt-screen for their entire lifetime, so "alt-screen = unsafe"
+  would withhold every signal forever. Safety instead comes from POSITIVE recognition:
+  a pager/editor takeover replaces the CLI's own footer, so it fails the footer gate
+  and is withheld as ``unknown`` anyway.
+* Markers are matched against the bottom region of the screen (the UI "chrome": input
+  box + footer), not the whole screen. Matching the whole screen made ordinary
+  conversation text ("...do you want me to...", "I reject that") look like a modal and
+  silently withhold real signals.
+"""
+
+from dataclasses import dataclass
+import time
+
+import pyte
+
+
+STABLE_SECONDS = 0.2
+# How many trailing non-empty lines count as the on-screen "chrome" (input + footer).
+TAIL_LINES = 8
+
+
+@dataclass(frozen=True)
+class Classification:
+    state: str
+    injectable: bool
+    reason: str
+
+
+def _tail(lines, n=TAIL_LINES):
+    """Lowercased text of the last ``n`` non-empty lines (the UI chrome region)."""
+    nonempty = [line for line in lines if line.strip()]
+    return "\n".join(nonempty[-n:]).lower()
+
+
+def classify_text(text, profile, *, stable=True):
+    """Classify rendered terminal text for one CLI profile."""
+    if not stable:
+        return Classification("unstable", False, "screen has not been stable long enough")
+
+    profile = (profile or "").lower()
+    lines = [line.rstrip() for line in text.splitlines()]
+
+    if profile == "claude":
+        return _classify_claude(lines)
+    if profile == "opencode":
+        return _classify_opencode(lines)
+    return Classification("unknown", False, f"no recognizer profile for {profile or 'unknown'}")
+
+
+def _classify_claude(lines):
+    tail = _tail(lines)
+    if "esc to interrupt" in tail:
+        return Classification("busy", False, "busy state is not validated for injection")
+    # Footer phrases that only appear on modal chrome (permission / trust dialogs).
+    if "esc to cancel" in tail or "enter to confirm" in tail or "tab to amend" in tail:
+        return Classification("modal", False, "Claude modal footer present")
+    # Positive gate: the normal footer must be in the bottom region.
+    if "? for shortcuts" not in tail:
+        return Classification("unknown", False, "Claude normal footer not in bottom region")
+
+    prompt_lines = [line.strip() for line in lines if line.strip().startswith("❯")]
+    if len(prompt_lines) != 1:
+        return Classification("unknown", False, "Claude prompt marker count is not exactly one")
+    prompt = prompt_lines[0]
+    if prompt.startswith("❯ 1.") or prompt.startswith("❯ /"):
+        return Classification("modal", False, "Claude selection/menu prompt marker present")
+    return Classification("normal", True, "Claude normal text-entry markers present")
+
+
+def _classify_opencode(lines):
+    tail = _tail(lines)
+    if "esc interrupt" in tail or "esc to interrupt" in tail:
+        return Classification("busy", False, "busy state is not validated for injection")
+    # Footer phrases that only appear on opencode's permission chrome.
+    if "enter confirm" in tail or "permission required" in tail:
+        return Classification("modal", False, "opencode permission marker present")
+    # Positive gate: the normal footer must be in the bottom region. Only the
+    # "ctrl+p commands" half is stable -- the "tab agents" half is replaced by a
+    # context-usage meter ("6.5K (2%)") once a conversation is underway.
+    if "ctrl+p commands" not in tail:
+        return Classification("unknown", False, "opencode normal footer not in bottom region")
+    # The slash command menu keeps the normal footer, so guard it structurally: the
+    # command list renders one-per-line starting with '/'.
+    if any(line.strip().startswith("/") for line in lines):
+        return Classification("modal", False, "opencode slash menu marker present")
+    if not any("ask anything" in line.lower() or "│" in line or "┃" in line for line in lines):
+        return Classification("unknown", False, "opencode input box marker not present")
+    return Classification("normal", True, "opencode normal text-entry markers present")
+
+
+class ScreenRecognizer:
+    """Live pyte-backed recognizer fed from child PTY output."""
+
+    def __init__(self, profile, columns=120, rows=40, stable_seconds=STABLE_SECONDS):
+        self.profile = profile
+        self.stable_seconds = stable_seconds
+        self.screen = pyte.Screen(columns, rows)
+        self.stream = pyte.ByteStream(self.screen)
+        self._fingerprint = self.text()
+        self._last_change = time.monotonic()
+
+    def resize(self, columns, rows):
+        try:
+            self.screen.resize(rows, columns)
+        except Exception:
+            pass
+        self._note_change_if_needed()
+
+    def feed(self, data):
+        self.stream.feed(data)
+        self._note_change_if_needed()
+
+    def text(self):
+        return "\n".join(self.screen.display)
+
+    def classify(self):
+        stable = (time.monotonic() - self._last_change) >= self.stable_seconds
+        return classify_text(self.text(), self.profile, stable=stable)
+
+    def _note_change_if_needed(self):
+        current = self.text()
+        if current != self._fingerprint:
+            self._fingerprint = current
+            self._last_change = time.monotonic()
+
+
+def profile_from_argv(argv):
+    if not argv:
+        return "unknown"
+    name = argv[0].split("/")[-1].lower()
+    if "claude" in name:
+        return "claude"
+    if "opencode" in name:
+        return "opencode"
+    return "unknown"

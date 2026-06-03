@@ -33,10 +33,10 @@ echo "  repo:    $REPO_DIR"
 echo "  project: $PROJECT_DIR"
 echo
 
-command -v tmux >/dev/null 2>&1 || \
-  echo "  [warn] tmux not on PATH — install with your package manager (apt/brew/etc); the council needs it to deliver signals."
 command -v python3 >/dev/null 2>&1 || \
   echo "  [warn] python3 not on PATH — required to run the MCP server."
+python3 -c 'import pyte' >/dev/null 2>&1 || \
+  echo "  [warn] python3 module 'pyte' not importable — required for llm-bus screen recognition."
 
 # 1. Seed council/ working directory.
 mkdir -p council/notes
@@ -109,7 +109,5 @@ echo "  Claude Code: $CLAUDE_STATUS"
 echo "  opencode:    $OPENCODE_STATUS"
 echo
 echo "To launch the council:"
-echo "  tmux new-session -s council    # start tmux"
-echo "  claude                          # in pane 1"
-echo "  # Ctrl-b %  to split"
-echo "  opencode                        # in pane 2"
+echo "  $REPO_DIR/llm-bus run --handle claude -- claude      # terminal window 1"
+echo "  $REPO_DIR/llm-bus run --handle gpt -- opencode       # terminal window 2"
