@@ -15,6 +15,14 @@ Install the Python dependency with the Python that will run `llm-bus`:
 python3 -m pip install -r /path/to/tmux-llm-council/requirements.txt
 ```
 
+On macOS with Homebrew Python, pip may refuse with
+`externally-managed-environment`. Install into the user site for that same
+Python instead:
+
+```sh
+python3 -m pip install --user --break-system-packages -r /path/to/tmux-llm-council/requirements.txt
+```
+
 Check it:
 
 ```sh
@@ -85,8 +93,14 @@ The older long form still works:
 From the same project directory, check that the sockets exist:
 
 ```sh
-ls "$XDG_RUNTIME_DIR/llm-bus"
+if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+  ls "$XDG_RUNTIME_DIR/llm-bus"
+else
+  ls "/tmp/llm-bus-$(id -u)"
+fi
 ```
+
+Linux usually uses `XDG_RUNTIME_DIR`; macOS usually uses the `/tmp` fallback.
 
 You should see a project-namespaced directory. Inside it, expect:
 

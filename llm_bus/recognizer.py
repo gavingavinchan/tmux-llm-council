@@ -25,6 +25,18 @@ import pyte
 STABLE_SECONDS = 0.2
 # How many trailing non-empty lines count as the on-screen "chrome" (input + footer).
 TAIL_LINES = 8
+CLAUDE_CURSOR_CHARS = "\u00a0\u200b\u200c\u200d\ufeff█▌▍▎▏▐▕"
+
+
+class _Screen(pyte.Screen):
+    def report_device_status(self, mode, *args, private=False):
+        # Claude emits private DSR queries such as CSI ? 6 n. pyte 0.8.2 routes
+        # them here with private=True, but Screen.report_device_status only
+        # accepts the non-private form. Private DSR is a terminal query, not
+        # rendered screen content, so ignore it for recognition.
+        if private:
+            return None
+        return super().report_device_status(mode)
 
 
 @dataclass(frozen=True)
@@ -73,10 +85,17 @@ def _classify_claude(lines):
     if prompt.startswith("❯ 1.") or prompt.startswith("❯ /"):
         return Classification("modal", False, "Claude selection/menu prompt marker present")
     if "? for shortcuts" not in tail:
-        if prompt == "❯":
+        if _is_blank_claude_prompt(prompt):
             return Classification("normal", True, "Claude empty bottom prompt marker present")
         return Classification("unknown", False, "Claude normal footer not in bottom region")
     return Classification("normal", True, "Claude normal text-entry markers present")
+
+
+def _is_blank_claude_prompt(prompt):
+    if not prompt.startswith("❯"):
+        return False
+    rest = prompt[1:]
+    return not rest.strip(CLAUDE_CURSOR_CHARS + " \t")
 
 
 def _classify_opencode(lines):
@@ -106,7 +125,7 @@ class ScreenRecognizer:
     def __init__(self, profile, columns=120, rows=40, stable_seconds=STABLE_SECONDS):
         self.profile = profile
         self.stable_seconds = stable_seconds
-        self.screen = pyte.Screen(columns, rows)
+        self.screen = _Screen(columns, rows)
         self.stream = pyte.ByteStream(self.screen)
         self._fingerprint = self.text()
         self._last_change = time.monotonic()
@@ -126,8 +145,17 @@ class ScreenRecognizer:
         return "\n".join(self.screen.display)
 
     def classify(self):
-        stable = (time.monotonic() - self._last_change) >= self.stable_seconds
-        return classify_text(self.text(), self.profile, stable=stable)
+        age = time.monotonic() - self._last_change
+        if age < self.stable_seconds:
+            return Classification(
+                "unstable",
+                False,
+                f"screen has not been stable long enough ({age:.3f}s < {self.stable_seconds:.3f}s)",
+            )
+        return classify_text(self.text(), self.profile, stable=True)
+
+    def classify_current(self):
+        return classify_text(self.text(), self.profile, stable=True)
 
     def _note_change_if_needed(self):
         current = self.text()

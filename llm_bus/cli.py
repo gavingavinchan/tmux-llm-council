@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import pty
+import select
 import selectors
 import signal
 import socket
@@ -218,7 +219,7 @@ def _process_socket_message(line, master_fd, recognizer, handle):
         _append_withheld(handle, state, message)
         return f"withheld for {handle} -- {unsafe_reason}"
 
-    state = recognizer.classify()
+    state = _classify_after_stability(master_fd, recognizer)
     if not state.injectable:
         _append_withheld(handle, state, message)
         return f"withheld for {handle} -- {state.reason}"
@@ -228,6 +229,31 @@ def _process_socket_message(line, master_fd, recognizer, handle):
         time.sleep(0.05)
         os.write(master_fd, b"\r")
     return f"delivered to {handle} via llm-bus ({state.reason})"
+
+
+def _classify_after_stability(master_fd, recognizer, max_wait=1.0, semantic_wait=0.2):
+    deadline = time.monotonic() + max_wait
+    normal_since = None
+    state = recognizer.classify()
+    while state.state == "unstable" and time.monotonic() < deadline:
+        now = time.monotonic()
+        current = recognizer.classify_current()
+        if current.injectable:
+            if normal_since is None:
+                normal_since = now
+            elif now - normal_since >= semantic_wait:
+                return current
+        else:
+            normal_since = None
+            if current.state in ("busy", "modal"):
+                return current
+
+        timeout = min(0.05, max(0, deadline - time.monotonic()))
+        ready, _, _ = select.select([master_fd], [], [], timeout)
+        if ready and not _relay_child_output(master_fd, recognizer):
+            return Classification("unknown", False, "child exited while waiting for stable screen")
+        state = recognizer.classify()
+    return state
 
 
 def _unsafe_message_reason(message):

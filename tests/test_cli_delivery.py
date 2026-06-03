@@ -6,6 +6,9 @@ import time
 import unittest
 from pathlib import Path
 
+from llm_bus.cli import _classify_after_stability
+from llm_bus.recognizer import Classification
+
 
 ROOT = Path(__file__).resolve().parents[1]
 LLM_BUS = ROOT / "llm-bus"
@@ -115,6 +118,41 @@ class CliDeliveryTests(unittest.TestCase):
                         self.assertNotIn(needle, data)
             finally:
                 self.stop_wrapper(proc)
+
+
+class StabilityDecisionTests(unittest.TestCase):
+    def test_continuously_normal_redraws_eventually_injectable(self):
+        read_fd, write_fd = os.pipe()
+        try:
+            class Recognizer:
+                def classify(self):
+                    return Classification("unstable", False, "redrawing")
+
+                def classify_current(self):
+                    return Classification("normal", True, "normal prompt")
+
+            result = _classify_after_stability(read_fd, Recognizer(), max_wait=0.3, semantic_wait=0.05)
+            self.assertTrue(result.injectable, result.reason)
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
+
+    def test_modal_during_redraw_is_not_injectable(self):
+        read_fd, write_fd = os.pipe()
+        try:
+            class Recognizer:
+                def classify(self):
+                    return Classification("unstable", False, "redrawing")
+
+                def classify_current(self):
+                    return Classification("modal", False, "permission prompt")
+
+            result = _classify_after_stability(read_fd, Recognizer(), max_wait=0.3, semantic_wait=0.05)
+            self.assertFalse(result.injectable)
+            self.assertEqual(result.state, "modal")
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
 
 
 if __name__ == "__main__":

@@ -44,6 +44,13 @@ class RecognizerFixtureTests(unittest.TestCase):
         result = classify_text("❯ draft message", "claude")
         self.assertFalse(result.injectable)
 
+    def test_claude_footerless_prompt_with_cursor_glyph_is_injectable(self):
+        for cursor in ("\u200b", "█", "▌"):
+            with self.subTest(cursor=cursor):
+                result = classify_text(f"❯{cursor}", "claude")
+                self.assertEqual(result.state, "normal", result.reason)
+                self.assertTrue(result.injectable)
+
     def test_claude_non_normal_states_are_not_injectable(self):
         for name in ("permission", "slash-menu", "busy"):
             with self.subTest(name=name):
@@ -115,6 +122,13 @@ class RecognizerFixtureTests(unittest.TestCase):
         rec = ScreenRecognizer("opencode", columns=80, rows=12, stable_seconds=0)
         rec.feed(b"\x1b[?1049h")  # opencode enters alt-screen at startup
         rec.feed(self.fixture("opencode-normal.txt").replace("\n", "\r\n").encode())
+        result = rec.classify()
+        self.assertTrue(result.injectable, result.reason)
+
+    def test_private_device_status_query_does_not_crash(self):
+        rec = ScreenRecognizer("claude", columns=80, rows=12, stable_seconds=0)
+        rec.feed(b"\x1b[?6n")
+        rec.feed("\r\n❯\r\n".encode())
         result = rec.classify()
         self.assertTrue(result.injectable, result.reason)
 
