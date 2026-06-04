@@ -121,6 +121,16 @@ not have typed into. The tool relies on short, recoverable signals, visible
 windows, the durable `council/signals.log`, and the fail-closed recognizer. If a
 signal seems lost or interleaved, `council/signals.log` is the source of truth.
 
+## Known limitations (alpha)
+
+The recognizer keys on the prompt footer/placeholder, not a strictly-empty input
+buffer. If you leave an **unsent draft paused** in a pane's input box, a peer
+signal can be typed into that draft and submitted with it. While you are actively
+typing the screen is unstable and signals are withheld, but a draft you stopped on
+is exposed. Until this is tightened to an empty-box-only invariant, **clear the
+input box of any council pane you expect to receive signals** — don't park
+half-written text there.
+
 ## A note on Claude Code's remote-control flag
 
 Claude Code has a `--remote-control` mode that routes prompts through claude.ai
