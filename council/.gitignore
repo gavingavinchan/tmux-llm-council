@@ -3,3 +3,6 @@ panes/
 signals.log
 withheld.log
 withheld-screens/
+
+# Session scratch: plans, critiques, drafts. Local working files, not shipped.
+notes/
