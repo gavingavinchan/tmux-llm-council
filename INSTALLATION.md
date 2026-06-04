@@ -116,9 +116,11 @@ Send a manual signal from one side to the other:
 ~/tmux-llm-council/bin/council send --to claude "[council signal | from gpt | manual] hello [/council]"
 ```
 
-If the peer is idle, status should begin with `delivered`. If it is busy, in a
-permission prompt, in a menu, or otherwise not recognized as safe, status begins
-with `withheld`; that is the safety gate working.
+If the peer is idle, status should begin with `delivered`. If it is at a
+permission prompt, in a menu, has a half-typed draft, or is otherwise not
+recognized as safe, status begins with `withheld`; that is the safety gate
+working. A busy peer with an empty input box also delivers — the signal queues
+for after its current turn.
 
 ## 5. Another-Machine Test Checklist
 

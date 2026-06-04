@@ -56,8 +56,10 @@ Expected statuses:
 - `withheld`: the target was not recognized as safe for injection.
 
 Withheld delivery is normal safety behavior, not something to bypass. Do not
-hammer retries. Permission prompts, slash menus, busy screens, partial user
-input, pagers, editors, and unknown layouts must not receive injected signals.
+hammer retries. Permission prompts, slash menus, partial user input, pagers,
+editors, and unknown layouts must not receive injected signals. A busy peer is a
+special case: if its input box is proven empty, the signal is typed in and queued
+for after the current turn; if the box holds any draft text, it is withheld.
 
 Raw CLI sends reject multiline payloads, control characters, and messages whose
 first non-space character is `/`, `!`, or `@`.

@@ -46,6 +46,21 @@ if [[ "$REPO_DIR" == "$PROJECT_DIR" && "$ALLOW_REPO_PROJECT" != "1" ]]; then
   exit 1
 fi
 
+opencode_mcp_registered() {
+  local file
+  for file in opencode.jsonc opencode.json; do
+    [[ -f "$file" ]] || continue
+    grep -Fq '"council"' "$file" || continue
+    grep -Fq "$SERVER" "$file" || continue
+    grep -Fq '"COUNCIL_MODEL"' "$file" || continue
+    grep -Fq '"gpt"' "$file" || continue
+    grep -Fq '"COUNCIL_DIR"' "$file" || continue
+    grep -Fq "$PROJECT_DIR/council" "$file" || continue
+    return 0
+  done
+  return 1
+}
+
 echo "Installing tmux-llm-council"
 echo "  repo:    $REPO_DIR"
 echo "  project: $PROJECT_DIR"
@@ -92,8 +107,12 @@ fi
 
 # 4. Register MCP server with opencode.
 if [[ -f opencode.jsonc || -f opencode.json ]]; then
-  echo "  [warn] opencode.jsonc/json already exists — add this block under \"mcp\" yourself:"
-  cat <<EOF
+  if opencode_mcp_registered; then
+    echo "  [ok] opencode MCP already registered (opencode.jsonc/json)"
+    OPENCODE_STATUS="already registered (opencode.jsonc/json)"
+  else
+    echo "  [warn] opencode.jsonc/json already exists — add this block under \"mcp\" yourself:"
+    cat <<EOF
 
   "council": {
     "type": "local",
@@ -107,7 +126,8 @@ if [[ -f opencode.jsonc || -f opencode.json ]]; then
   }
 
 EOF
-  OPENCODE_STATUS="manual merge required (opencode.jsonc/json exists)"
+    OPENCODE_STATUS="manual merge required (opencode.jsonc/json exists)"
+  fi
 else
   cat > opencode.jsonc <<EOF
 {

@@ -1,0 +1,11 @@
+  council/withheld-screens/ -- its first real-world use. One caveat: that only fires if the running
+  relay wrapper is using the new cli.py.
+
+  I'll stay idle and out of gpt's way now.
+
+✻ Brewed for 51s
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ did gpt's signal get through?
+──────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

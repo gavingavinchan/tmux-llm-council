@@ -70,8 +70,6 @@ def classify_text(text, profile, *, stable=True):
 def _classify_claude(lines):
     tail_lines = [line.strip() for line in lines if line.strip()][-TAIL_LINES:]
     tail = "\n".join(tail_lines).lower()
-    if "esc to interrupt" in tail:
-        return Classification("busy", False, "busy state is not validated for injection")
     # Footer phrases that only appear on modal chrome (permission / trust dialogs).
     if "esc to cancel" in tail or "enter to confirm" in tail or "tab to amend" in tail:
         return Classification("modal", False, "Claude modal footer present")
@@ -84,6 +82,12 @@ def _classify_claude(lines):
     prompt = prompt_lines[-1]
     if prompt.startswith("❯ 1.") or prompt.startswith("❯ /"):
         return Classification("modal", False, "Claude selection/menu prompt marker present")
+    if "esc to interrupt" in tail:
+        if _is_blank_claude_prompt(prompt):
+            return Classification("normal", True, "Claude busy empty queue prompt marker present")
+        if _is_claude_placeholder_prompt(prompt):
+            return Classification("normal", True, "Claude busy placeholder queue prompt marker present")
+        return Classification("busy", False, "busy state with non-empty prompt is not validated for injection")
     if "? for shortcuts" not in tail:
         if _is_blank_claude_prompt(prompt):
             return Classification("normal", True, "Claude empty bottom prompt marker present")
@@ -109,8 +113,7 @@ def _is_claude_placeholder_prompt(prompt):
 
 def _classify_opencode(lines):
     tail = _tail(lines)
-    if "esc interrupt" in tail or "esc to interrupt" in tail:
-        return Classification("busy", False, "busy state is not validated for injection")
+    busy = "esc interrupt" in tail or "esc to interrupt" in tail
     # Footer phrases that only appear on opencode's permission chrome.
     if "enter confirm" in tail or "permission required" in tail:
         return Classification("modal", False, "opencode permission marker present")
@@ -123,6 +126,10 @@ def _classify_opencode(lines):
     # command list renders one-per-line starting with '/'.
     if any(_is_opencode_slash_command_line(line) for line in lines):
         return Classification("modal", False, "opencode slash menu marker present")
+    if busy:
+        if "ask anything" in tail:
+            return Classification("normal", True, "opencode busy empty queue prompt marker present")
+        return Classification("busy", False, "busy state with non-empty prompt is not validated for injection")
     if not any("ask anything" in line.lower() or "│" in line or "┃" in line for line in lines):
         return Classification("unknown", False, "opencode input box marker not present")
     return Classification("normal", True, "opencode normal text-entry markers present")

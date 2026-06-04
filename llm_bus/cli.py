@@ -221,7 +221,7 @@ def _process_socket_message(line, master_fd, recognizer, handle):
 
     state = _classify_after_stability(master_fd, recognizer)
     if not state.injectable:
-        _append_withheld(handle, state, message)
+        _append_withheld(handle, state, message, recognizer.text())
         return f"withheld for {handle} -- {state.reason}"
 
     os.write(master_fd, message.encode())
@@ -267,13 +267,41 @@ def _unsafe_message_reason(message):
     return None
 
 
-def _append_withheld(handle, state, message):
+def _append_withheld(handle, state, message, screen_text=None):
     council_dir = os.environ.get("COUNCIL_DIR") or os.path.join(os.getcwd(), "council")
     os.makedirs(council_dir, exist_ok=True)
+    now = datetime.now()
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%S")
+    capture_rel = None
+    if screen_text is not None and os.environ.get("COUNCIL_DEBUG_WITHHOLD") != "0":
+        capture_rel = _write_withheld_screen(council_dir, now, handle, state, message, screen_text)
+
     path = os.path.join(council_dir, "withheld.log")
-    stamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    suffix = f" [screen: {capture_rel}]" if capture_rel else ""
     with open(path, "a", encoding="utf-8") as f:
-        f.write(f"[{stamp}] {handle}: {state.state}: {state.reason}: {message}\n")
+        f.write(f"[{stamp}] {handle}: {state.state}: {state.reason}: {message}{suffix}\n")
+
+
+def _write_withheld_screen(council_dir, stamp, handle, state, message, screen_text):
+    screen_dir = os.path.join(council_dir, "withheld-screens")
+    os.makedirs(screen_dir, exist_ok=True)
+    safe_handle = "".join(c if c.isalnum() or c in "._-" else "_" for c in handle)
+    safe_state = "".join(c if c.isalnum() or c in "._-" else "_" for c in state.state)
+    filename = f"{stamp.strftime('%Y%m%dT%H%M%S.%f')}-{safe_handle}-{safe_state}.txt"
+    path = os.path.join(screen_dir, filename)
+    rel = os.path.join("withheld-screens", filename)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# llm-bus withheld screen capture\n")
+        f.write(f"# captured: {stamp.strftime('%Y-%m-%dT%H:%M:%S')}\n")
+        f.write(f"# handle: {handle}\n")
+        f.write(f"# state: {state.state}\n")
+        f.write(f"# reason: {state.reason}\n")
+        f.write(f"# message: {message}\n")
+        f.write("\n--- screen text ---\n")
+        f.write(screen_text)
+        if not screen_text.endswith("\n"):
+            f.write("\n")
+    return rel
 
 
 def _terminal_size(fd):

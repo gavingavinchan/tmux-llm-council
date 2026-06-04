@@ -78,11 +78,12 @@ Then prompt either side, e.g.:
 
 > Draft a plan in `plan.md`, then call `send_signal` to ask the peer to review it.
 
-Signals are injected only when the wrapper positively recognizes a normal safe
-text-entry screen. Permission prompts, slash menus, busy screens, alt-screen
-programs, and unrecognized states fail closed: the signal remains in
-`council/signals.log` when sent through MCP, and the wrapper appends details to
-`council/withheld.log`.
+Signals are injected only when the wrapper positively recognizes a safe state: a
+normal text-entry prompt, or a busy peer whose input box is proven empty (the
+signal types in and queues for after the current turn). Permission prompts, slash
+menus, busy screens holding a half-typed draft, alt-screen programs, and
+unrecognized states fail closed: the signal remains in `council/signals.log` when
+sent through MCP, and the wrapper appends details to `council/withheld.log`.
 
 ## How it works
 

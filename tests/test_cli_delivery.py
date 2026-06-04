@@ -16,7 +16,7 @@ FAKE_CLI = ROOT / "tests" / "fixtures" / "fake_cli.py"
 
 
 class CliDeliveryTests(unittest.TestCase):
-    def run_wrapper(self, tmp, handle, mode):
+    def run_wrapper(self, tmp, handle, mode, extra_env=None):
         capture = Path(tmp) / f"{handle}.capture"
         runtime = Path(tmp) / "runtime"
         council = Path(tmp) / "council"
@@ -24,6 +24,8 @@ class CliDeliveryTests(unittest.TestCase):
         env["LLM_BUS_RUNTIME_DIR"] = str(runtime)
         env["COUNCIL_DIR"] = str(council)
         env["PYTHONPATH"] = str(ROOT)
+        if extra_env:
+            env.update(extra_env)
         proc = subprocess.Popen(
             [sys.executable, str(LLM_BUS), "run", "--handle", handle, "--profile", "claude", "--", sys.executable, str(FAKE_CLI), str(capture), mode],
             stdin=subprocess.PIPE,
@@ -93,7 +95,58 @@ class CliDeliveryTests(unittest.TestCase):
                 self.assertNotIn(b"do not type 123", data)
                 withheld = Path(env["COUNCIL_DIR"]) / "withheld.log"
                 self.assertTrue(withheld.exists())
-                self.assertIn("do not type 123", withheld.read_text(encoding="utf-8"))
+                log = withheld.read_text(encoding="utf-8")
+                self.assertIn("do not type 123", log)
+                self.assertIn("[screen: withheld-screens/", log)
+
+                screens = list((Path(env["COUNCIL_DIR"]) / "withheld-screens").glob("*.txt"))
+                self.assertEqual(len(screens), 1)
+            finally:
+                self.stop_wrapper(proc)
+
+    def test_run_can_disable_withheld_screen_text_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, capture, env = self.run_wrapper(
+                tmp,
+                "blocked-no-debug",
+                "permission",
+                {"COUNCIL_DEBUG_WITHHOLD": "0"},
+            )
+            try:
+                result = self.send(env, "blocked-no-debug", "no screen capture")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("withheld", result.stdout)
+
+                council = Path(env["COUNCIL_DIR"])
+                log = (council / "withheld.log").read_text(encoding="utf-8")
+                self.assertNotIn("[screen: withheld-screens/", log)
+                self.assertFalse((council / "withheld-screens").exists())
+            finally:
+                self.stop_wrapper(proc)
+
+    def test_run_captures_withheld_screen_text_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, capture, env = self.run_wrapper(
+                tmp,
+                "blocked-debug",
+                "permission",
+            )
+            try:
+                result = self.send(env, "blocked-debug", "capture this withhold")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("withheld", result.stdout)
+
+                council = Path(env["COUNCIL_DIR"])
+                log = (council / "withheld.log").read_text(encoding="utf-8")
+                self.assertIn("[screen: withheld-screens/", log)
+
+                screens = list((council / "withheld-screens").glob("*.txt"))
+                self.assertEqual(len(screens), 1)
+                screen = screens[0].read_text(encoding="utf-8")
+                self.assertIn("# handle: blocked-debug", screen)
+                self.assertIn("# reason: Claude modal footer present", screen)
+                self.assertIn("Do you want to make this edit?", screen)
+                self.assertIn("Esc to cancel", screen)
             finally:
                 self.stop_wrapper(proc)
 

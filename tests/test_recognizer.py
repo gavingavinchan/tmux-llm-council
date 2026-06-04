@@ -23,6 +23,12 @@ class RecognizerFixtureTests(unittest.TestCase):
         self.assertEqual(result.state, "normal", result.reason)
         self.assertTrue(result.injectable)
 
+    def test_claude_auto_mode_nonempty_prompt_is_not_injectable(self):
+        # Without a normal footer, a bottom prompt containing text may be a live
+        # user draft. It must stay withheld even if Claude is otherwise idle.
+        result = classify_text(self.fixture("claude-auto-mode-idle-after-chat.txt"), "claude")
+        self.assertFalse(result.injectable)
+
     def test_claude_empty_bottom_prompt_without_footer_is_injectable(self):
         screen = (
             "❯ previous question\n"
@@ -57,10 +63,19 @@ class RecognizerFixtureTests(unittest.TestCase):
         self.assertTrue(result.injectable)
 
     def test_claude_non_normal_states_are_not_injectable(self):
-        for name in ("permission", "slash-menu", "busy"):
+        for name in ("permission", "slash-menu"):
             with self.subTest(name=name):
                 result = classify_text(self.fixture(f"claude-{name}.txt"), "claude")
                 self.assertFalse(result.injectable)
+
+    def test_claude_busy_empty_prompt_is_injectable_for_queueing(self):
+        result = classify_text(self.fixture("claude-busy.txt"), "claude")
+        self.assertEqual(result.state, "normal", result.reason)
+        self.assertTrue(result.injectable)
+
+    def test_claude_busy_nonempty_prompt_is_not_injectable(self):
+        result = classify_text("esc to interrupt\n❯ draft message", "claude")
+        self.assertFalse(result.injectable)
 
     def test_opencode_normal_is_injectable(self):
         result = classify_text(self.fixture("opencode-normal.txt"), "opencode")
@@ -75,10 +90,27 @@ class RecognizerFixtureTests(unittest.TestCase):
         self.assertTrue(result.injectable)
 
     def test_opencode_non_normal_states_are_not_injectable(self):
-        for name in ("permission", "slash-menu", "busy"):
+        for name in ("permission", "slash-menu"):
             with self.subTest(name=name):
                 result = classify_text(self.fixture(f"opencode-{name}.txt"), "opencode")
                 self.assertFalse(result.injectable)
+
+    def test_opencode_busy_empty_prompt_is_injectable_for_queueing(self):
+        result = classify_text(self.fixture("opencode-busy.txt"), "opencode")
+        self.assertEqual(result.state, "normal", result.reason)
+        self.assertTrue(result.injectable)
+
+    def test_opencode_busy_without_empty_prompt_is_not_injectable(self):
+        screen = (
+            "Working on it...\n"
+            "esc interrupt\n"
+            "╭────────────────────────────────────────╮\n"
+            "│ draft message                          │\n"
+            "╰────────────────────────────────────────╯\n"
+            "tab agents · ctrl+p commands\n"
+        )
+        result = classify_text(screen, "opencode")
+        self.assertFalse(result.injectable)
 
     def test_opencode_normal_with_absolute_path_is_injectable(self):
         screen = self.fixture("opencode-normal.txt") + "\n/Users/gavin/Documents/tmux-llm-council  1.15.13\n"
