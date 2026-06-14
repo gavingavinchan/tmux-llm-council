@@ -94,23 +94,18 @@ class CliDeliveryTests(unittest.TestCase):
                 data = capture.read_bytes() if capture.exists() else b""
                 self.assertNotIn(b"do not type 123", data)
                 withheld = Path(env["COUNCIL_DIR"]) / "withheld.log"
-                self.assertTrue(withheld.exists())
-                log = withheld.read_text(encoding="utf-8")
-                self.assertIn("do not type 123", log)
-                self.assertIn("[screen: withheld-screens/", log)
-
-                screens = list((Path(env["COUNCIL_DIR"]) / "withheld-screens").glob("*.txt"))
-                self.assertEqual(len(screens), 1)
+                self.assertFalse(withheld.exists())
+                self.assertFalse(Path(env["COUNCIL_DIR"]).exists())
             finally:
                 self.stop_wrapper(proc)
 
-    def test_run_can_disable_withheld_screen_text_capture(self):
+    def test_run_can_enable_withheld_debug_without_screen_text_capture(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc, capture, env = self.run_wrapper(
                 tmp,
                 "blocked-no-debug",
                 "permission",
-                {"COUNCIL_DEBUG_WITHHOLD": "0"},
+                {"COUNCIL_DEBUG_WITHHOLD": "1"},
             )
             try:
                 result = self.send(env, "blocked-no-debug", "no screen capture")
@@ -119,17 +114,22 @@ class CliDeliveryTests(unittest.TestCase):
 
                 council = Path(env["COUNCIL_DIR"])
                 log = (council / "withheld.log").read_text(encoding="utf-8")
+                self.assertIn("no screen capture", log)
                 self.assertNotIn("[screen: withheld-screens/", log)
                 self.assertFalse((council / "withheld-screens").exists())
             finally:
                 self.stop_wrapper(proc)
 
-    def test_run_captures_withheld_screen_text_by_default(self):
+    def test_run_captures_withheld_screen_text_when_explicitly_enabled(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc, capture, env = self.run_wrapper(
                 tmp,
                 "blocked-debug",
                 "permission",
+                {
+                    "COUNCIL_DEBUG_WITHHOLD": "1",
+                    "COUNCIL_DEBUG_SCREEN_CAPTURE": "1",
+                },
             )
             try:
                 result = self.send(env, "blocked-debug", "capture this withhold")

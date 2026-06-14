@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from llm_bus.recognizer import classify_text, ScreenRecognizer
+from llm_bus.recognizer import classify_text, profile_from_argv, ScreenRecognizer
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "screens"
@@ -117,6 +117,15 @@ class RecognizerFixtureTests(unittest.TestCase):
         result = classify_text(screen, "opencode")
         self.assertEqual(result.state, "normal", result.reason)
         self.assertTrue(result.injectable)
+
+    def test_codex_profile_is_fail_closed_until_fixtures_exist(self):
+        result = classify_text("? for shortcuts\n❯ ", "codex")
+        self.assertEqual(result.state, "unknown")
+        self.assertFalse(result.injectable)
+        self.assertIn("real TUI fixtures", result.reason)
+
+    def test_codex_command_maps_to_codex_profile(self):
+        self.assertEqual(profile_from_argv(["codex"]), "codex")
 
     def test_real_midchat_permission_captures_are_withheld(self):
         # Real screen captures: a permission prompt that appears partway through a

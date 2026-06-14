@@ -17,6 +17,7 @@ import time
 import tty
 from datetime import datetime
 
+from .privacy import debug_withhold_enabled, history_dir, screen_capture_enabled
 from .recognizer import Classification, ScreenRecognizer, profile_from_argv
 from .transport import runtime_dir, send_message, validate_handle
 
@@ -27,11 +28,11 @@ def main(argv=None):
 
     run_p = sub.add_parser("run", help="run a command behind a PTY relay")
     run_p.add_argument("--handle", required=True)
-    run_p.add_argument("--profile", choices=("auto", "claude", "opencode", "unknown"), default="auto")
+    run_p.add_argument("--profile", choices=("auto", "claude", "opencode", "codex", "unknown"), default="auto")
     run_p.add_argument("cmd", nargs=argparse.REMAINDER)
 
     start_p = sub.add_parser("start", help="start a known council CLI with a short command")
-    start_p.add_argument("seat", choices=("claude", "gpt", "opencode"))
+    start_p.add_argument("seat", choices=("claude", "gpt", "opencode", "codex"))
     start_p.add_argument("args", nargs=argparse.REMAINDER)
 
     send_p = sub.add_parser("send", help="send text to a running handle")
@@ -184,6 +185,8 @@ def start_command(seat, extra_args=None):
         return "claude", "claude", ["claude", *extra_args]
     if seat in ("gpt", "opencode"):
         return "gpt", "opencode", ["opencode", *extra_args]
+    if seat == "codex":
+        return "codex", "codex", ["codex", *extra_args]
     raise ValueError(f"unknown council seat: {seat}")
 
 
@@ -268,15 +271,16 @@ def _unsafe_message_reason(message):
 
 
 def _append_withheld(handle, state, message, screen_text=None):
-    council_dir = os.environ.get("COUNCIL_DIR") or os.path.join(os.getcwd(), "council")
-    os.makedirs(council_dir, exist_ok=True)
+    if not debug_withhold_enabled():
+        return
+    council_dir = history_dir(create=True)
     now = datetime.now()
     stamp = now.strftime("%Y-%m-%dT%H:%M:%S")
     capture_rel = None
-    if screen_text is not None and os.environ.get("COUNCIL_DEBUG_WITHHOLD") != "0":
-        capture_rel = _write_withheld_screen(council_dir, now, handle, state, message, screen_text)
+    if screen_text is not None and screen_capture_enabled():
+        capture_rel = _write_withheld_screen(str(council_dir), now, handle, state, message, screen_text)
 
-    path = os.path.join(council_dir, "withheld.log")
+    path = council_dir / "withheld.log"
     suffix = f" [screen: {capture_rel}]" if capture_rel else ""
     with open(path, "a", encoding="utf-8") as f:
         f.write(f"[{stamp}] {handle}: {state.state}: {state.reason}: {message}{suffix}\n")

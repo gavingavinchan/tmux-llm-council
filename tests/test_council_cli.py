@@ -10,6 +10,9 @@ class CouncilCliTests(unittest.TestCase):
     def test_maps_gpt_shortcut(self):
         self.assertEqual(map_args(["gpt"]), ["start", "gpt"])
 
+    def test_maps_codex_shortcut(self):
+        self.assertEqual(map_args(["codex", "--", "--search"]), ["start", "codex", "--", "--search"])
+
     def test_passes_send_through(self):
         self.assertEqual(map_args(["send", "--to", "claude", "msg"]), ["send", "--to", "claude", "msg"])
 

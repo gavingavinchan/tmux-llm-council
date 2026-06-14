@@ -18,12 +18,11 @@ import sys
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+from llm_bus.privacy import history_dir, history_enabled  # noqa: E402
 from llm_bus.transport import send_message  # noqa: E402
 
 MODEL = os.environ.get("COUNCIL_MODEL", "").strip().lower()
 PEER = {"claude": "gpt", "gpt": "claude"}.get(MODEL)
-COUNCIL_DIR = os.environ.get("COUNCIL_DIR") or os.path.join(os.getcwd(), "council")
-LOG_PATH = os.path.join(COUNCIL_DIR, "signals.log")
 PROTOCOL_VERSION = "2025-06-18"
 MAX_MESSAGE_CHARS = 500
 
@@ -34,9 +33,9 @@ TOOL = {
         "for one-line pokes and file pointers, e.g. 'plan.md updated, your "
         "review please' or 'disagreed with your retry logic, see "
         "notes/retries.md'. Real content -- plans, drafts, critiques, code -- "
-        "belongs in files, never in this message. The signal is appended to "
-        "council/signals.log and offered to the peer CLI's llm-bus prompt. Read "
-        "council/COUNCIL.md for how the council works."
+        "belongs in files, never in this message. The signal is offered to "
+        "the peer CLI's llm-bus prompt. Local signal history is off by default "
+        "and only written when COUNCIL_HISTORY is enabled."
     ),
     "inputSchema": {
         "type": "object",
@@ -74,12 +73,14 @@ def send_signal(message):
     if not message:
         return "error: empty message"
     stamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-    os.makedirs(COUNCIL_DIR, exist_ok=True)
-    with open(LOG_PATH, "a") as f:
-        f.write(f"[{stamp}] {MODEL}: {message}\n")
     line = f"[council signal | from {MODEL} | {stamp}] {message} [/council]"
     status = deliver(line)
-    return f"signal logged to council/signals.log; {status}"
+    if history_enabled():
+        path = history_dir(create=True) / "signals.log"
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"[{stamp}] {MODEL}: {message}\n")
+        return f"signal logged to {path}; {status}"
+    return f"signal offered without logging; {status}"
 
 
 def respond(msg_id, result=None, error=None):
@@ -90,7 +91,8 @@ def respond(msg_id, result=None, error=None):
 
 
 def main():
-    err(f"started as '{MODEL or '?'}', peer '{PEER or '?'}', dir {COUNCIL_DIR}")
+    history = str(history_dir()) if history_enabled() else "off"
+    err(f"started as '{MODEL or '?'}', peer '{PEER or '?'}', history {history}")
     for raw in sys.stdin:
         raw = raw.strip()
         if not raw:

@@ -64,6 +64,8 @@ def classify_text(text, profile, *, stable=True):
         return _classify_claude(lines)
     if profile == "opencode":
         return _classify_opencode(lines)
+    if profile == "codex":
+        return Classification("unknown", False, "Codex recognizer profile needs real TUI fixtures before injection is enabled")
     return Classification("unknown", False, f"no recognizer profile for {profile or 'unknown'}")
 
 
@@ -197,4 +199,6 @@ def profile_from_argv(argv):
         return "claude"
     if "opencode" in name:
         return "opencode"
+    if "codex" in name:
+        return "codex"
     return "unknown"

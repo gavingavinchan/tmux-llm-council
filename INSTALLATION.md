@@ -7,6 +7,7 @@ This is the step-by-step install path for a fresh machine or a test project.
 - `python3`
 - Python package: `pyte>=0.8.2`
 - Claude Code and opencode, if you want the tested two-model council
+- Codex CLI, if you want to try the experimental fail-closed Codex seat
 - Two terminal windows
 
 Install the Python dependency with the Python that will run `llm-bus`:
@@ -71,6 +72,16 @@ Window 2:
 ~/tmux-llm-council/bin/council gpt
 ```
 
+Experimental Codex CLI seat:
+
+```sh
+~/tmux-llm-council/bin/council codex
+```
+
+`council codex` starts Codex CLI behind `llm-bus`, but message injection is
+currently fail-closed until real Codex TUI screen fixtures are captured and a
+safe recognizer profile is calibrated.
+
 Optional: add the repo's `bin` directory to your shell `PATH`, then use the
 short form `council claude` and `council gpt`.
 
@@ -121,6 +132,15 @@ permission prompt, in a menu, has a half-typed draft, or is otherwise not
 recognized as safe, status begins with `withheld`; that is the safety gate
 working. A busy peer with an empty input box also delivers — the signal queues
 for after its current turn.
+
+By default, this does not create `signals.log`, `withheld.log`, or screen text
+captures. Optional local diagnostics are explicit:
+
+```sh
+COUNCIL_HISTORY=1                 # write signals.log
+COUNCIL_DEBUG_WITHHOLD=1          # write withheld.log
+COUNCIL_DEBUG_SCREEN_CAPTURE=1    # include rendered screen text captures
+```
 
 ## 5. Another-Machine Test Checklist
 

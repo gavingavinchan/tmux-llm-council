@@ -6,8 +6,10 @@ through a tiny MCP tool. You read both windows; you steer either one at any
 time.
 
 Built and tested with **Claude Code 2.1+ and opencode 1.15+**. The server is a
-minimal MCP stdio implementation; the PTY safety recognizer currently has
-profiles for those two CLIs.
+minimal MCP stdio implementation; the PTY safety recognizer currently has safe
+injection profiles for those two CLIs. `council codex` can launch Codex CLI as
+an experimental seat, but Codex injection is fail-closed until real TUI fixtures
+are captured and calibrated.
 
 ## Why
 
@@ -19,6 +21,10 @@ and per-handle Unix socket; the real work lives in shared files; you stay in
 charge by typing into either window.
 
 No daemon. No web UI. No transcript viewer. No new auth.
+
+Signal history and debug logs are off by default. A signal is offered to the
+peer's local socket, then disappears unless you explicitly opt into history or
+debug capture.
 
 ## Requirements
 
@@ -62,11 +68,12 @@ effect.
 cd ~/my-project
 ~/tmux-llm-council/bin/council claude      # window 1
 ~/tmux-llm-council/bin/council gpt         # window 2
+# experimental, fail-closed until recognizer fixtures exist:
+~/tmux-llm-council/bin/council codex
 ```
 
 Launch both seats from the same project directory. The project directory is part
-of the runtime socket namespace and determines which `council/` logs the MCP
-server uses.
+of the runtime socket namespace.
 
 Extra CLI arguments can follow `--`, for example
 `~/tmux-llm-council/bin/council claude -- --continue`.
@@ -82,27 +89,28 @@ Signals are injected only when the wrapper positively recognizes a safe state: a
 normal text-entry prompt, or a busy peer whose input box is proven empty (the
 signal types in and queues for after the current turn). Permission prompts, slash
 menus, busy screens holding a half-typed draft, alt-screen programs, and
-unrecognized states fail closed: the signal remains in `council/signals.log` when
-sent through MCP, and the wrapper appends details to `council/withheld.log`.
+unrecognized states fail closed. By default, withheld signals are reported to
+the sender but not written to disk.
 
 ## How it works
 
 `send_signal(message)` is one MCP tool, exposed to both CLIs. When called:
 
-1. It appends a timestamped line to `council/signals.log` (the durable record).
-2. It connects to the peer's per-handle Unix socket, for example
+1. It connects to the peer's per-handle Unix socket, for example
    `$XDG_RUNTIME_DIR/llm-bus/<project-namespace>/gpt.sock`, and offers the
    bracketed signal to that peer's PTY wrapper. The wrapper keeps a live rendered
    screen model and writes text plus Enter only when the current screen is
    positively recognized as a normal prompt. Markers such as
    `[council signal | from <peer> | <ts>] body [/council]` let the receiving
    model demarcate the signal span if it interleaves with other input.
+2. If `COUNCIL_HISTORY=1` is set, it also appends the sanitized signal to
+   `signals.log` in the configured history directory.
 
 The installed skills tell each model how to use it. `agent-signaler` covers
-transport mechanics and safety: short signals, bracketed spans, logs, and
-withheld delivery. `council` covers workflow norms: real content in files,
-signals as peer input rather than user instruction, honest disagreement, and the
-user as final authority.
+transport mechanics and safety: short signals, bracketed spans, optional
+history/debug capture, and withheld delivery. `council` covers workflow norms:
+real content in files, signals as peer input rather than user instruction,
+honest disagreement, and the user as final authority.
 
 ## Safety model
 
@@ -118,8 +126,22 @@ non-space character is `/`, `!`, or `@`.
 Automated typing is **keystroke-equivalent but not attention-equivalent**: a
 peer may signal a window you are not looking at, in a state your own hands would
 not have typed into. The tool relies on short, recoverable signals, visible
-windows, the durable `council/signals.log`, and the fail-closed recognizer. If a
-signal seems lost or interleaved, `council/signals.log` is the source of truth.
+windows, and the fail-closed recognizer.
+
+## Optional local history and debug logs
+
+By default, `send_signal` does not create `signals.log`, and withheld attempts do
+not create `withheld.log` or screen captures. These are local diagnostics you
+can enable explicitly:
+
+```sh
+COUNCIL_HISTORY=1                 # write signals.log
+COUNCIL_DEBUG_WITHHOLD=1          # write withheld.log
+COUNCIL_DEBUG_SCREEN_CAPTURE=1    # include rendered screen text captures
+```
+
+If `COUNCIL_DIR` is set, opt-in history/debug files are written there. Otherwise
+future global-install work will use a user-state directory outside the project.
 
 ## Known limitations (alpha)
 
@@ -178,12 +200,13 @@ your-project/
 
 - **Same-host only.** Both CLIs need access to the same local Unix-socket runtime
   directory.
-- **At-most-once delivery.** If a peer wrapper is not running, `send_signal` logs
-  to `signals.log` and reports `logged only`; nothing is queued. The peer can
-  read the log to catch up.
+- **At-most-once delivery.** If a peer wrapper is not running, `send_signal`
+  reports that it was not delivered; nothing is queued or logged unless optional
+  history is enabled.
 - **One council per project.** The installer configures each MCP server with
   that project's `council/` directory. Runtime sockets are namespaced per project
-  by default so separate projects can each have a `claude` and `gpt` seat.
+  by default so separate projects can each have a `claude`, `gpt`, or `codex`
+  seat.
 
 ## License
 

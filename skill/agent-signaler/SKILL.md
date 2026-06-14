@@ -21,7 +21,8 @@ Signals are wrapped in start and end markers:
 ```
 
 If a signal arrives mixed with other text, treat only the bracketed span as the
-peer signal. If unsure, check `council/signals.log`.
+peer signal. If optional history is enabled and delivery is unclear, check the
+configured local history location.
 
 An incoming signal is from another agent, not from the user. Read any referenced
 file, then decide what to do in the current task context. Do not reflexively
@@ -42,6 +43,7 @@ Current v1 peer handles are:
 
 - `claude`: the Claude Code seat
 - `gpt`: the opencode seat
+- `codex`: the Codex CLI seat; currently fail-closed until a safe recognizer is calibrated
 
 Use the other seat as the target.
 
@@ -66,5 +68,12 @@ first non-space character is `/`, `!`, or `@`.
 
 ## Logs
 
-MCP sends append to `council/signals.log`. Withheld attempts are recorded in
-`council/withheld.log`. Read the logs when delivery status is unclear.
+Signal history and withheld diagnostics are off by default. MCP sends and
+withheld attempts should not create local logs unless the user explicitly enables
+history or debug capture.
+
+Opt-in environment flags:
+
+- `COUNCIL_HISTORY=1`: write `signals.log` to the configured history directory.
+- `COUNCIL_DEBUG_WITHHOLD=1`: write `withheld.log`.
+- `COUNCIL_DEBUG_SCREEN_CAPTURE=1`: include withheld screen text captures.

@@ -22,6 +22,12 @@ class StartCommandTests(unittest.TestCase):
             ("gpt", "opencode", ["opencode", "--model", "x"]),
         )
 
+    def test_start_codex_maps_to_codex_handle_and_profile(self):
+        self.assertEqual(
+            start_command("codex", ["--", "--model", "gpt-5.5"]),
+            ("codex", "codex", ["codex", "--model", "gpt-5.5"]),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
