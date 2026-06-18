@@ -23,6 +23,18 @@ from .transport import runtime_dir, send_message, validate_handle
 
 
 POSITIVELY_UNSAFE_STATES = {"modal"}
+TERMINAL_PRIVATE_MODE_RESET = (
+    b"\x1b[?1000l"  # mouse button events
+    b"\x1b[?1002l"  # mouse drag events
+    b"\x1b[?1003l"  # all mouse motion events
+    b"\x1b[?1005l"  # UTF-8 mouse mode
+    b"\x1b[?1006l"  # SGR mouse mode
+    b"\x1b[?1015l"  # urxvt mouse mode
+    b"\x1b[?1004l"  # focus events
+    b"\x1b[?2004l"  # bracketed paste
+    b"\x1b[?1049l"  # alternate screen
+    b"\x1b[?25h"    # show cursor
+)
 
 
 def main(argv=None):
@@ -152,6 +164,8 @@ def run_command(handle, cmd, profile):
                         conn.close()
     finally:
         signal.signal(signal.SIGWINCH, old_winch)
+        if sys.stdout.isatty():
+            _reset_terminal_private_modes(sys.stdout.fileno())
         if old_tty is not None:
             termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, old_tty)
         for fd in list(conns):
@@ -178,6 +192,13 @@ def _relay_child_output(master_fd, recognizer):
     recognizer.feed(data)
     os.write(sys.stdout.fileno(), data)
     return True
+
+
+def _reset_terminal_private_modes(fd):
+    try:
+        os.write(fd, TERMINAL_PRIVATE_MODE_RESET)
+    except OSError:
+        pass
 
 
 def start_command(seat, extra_args=None):
