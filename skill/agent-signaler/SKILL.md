@@ -43,37 +43,42 @@ Current v1 peer handles are:
 
 - `claude`: the Claude Code seat
 - `gpt`: the opencode seat
-- `codex`: the Codex CLI seat; currently fail-closed until a safe recognizer is calibrated
+- `codex`: the Codex CLI seat; currently experimental and permissive because no modal recognizer is calibrated
 
 Use the other seat as the target.
 
 ## Safety Gate
 
-Delivery is best-effort and fail-closed. The wrapper only types into a target
-pane when it positively recognizes a normal text-entry prompt.
+Delivery is best-effort and deliberately permissive. The wrapper withholds only
+when it positively recognizes a known modal/selection state, such as a
+permission prompt or slash menu. Unknown, inconclusive, busy, unstable,
+unsupported, and otherwise unrecognized states are delivered for usability.
 
 Expected statuses:
 
 - `delivered`: the signal was typed into the target prompt.
-- `withheld`: the target was not recognized as safe for injection.
+- `delivered ... permissive`: the signal was typed even though the screen state
+  was not positively classified as injectable.
+- `withheld`: the target was recognized as a modal/selection state, or the
+  message payload itself was rejected.
 
-Withheld delivery is normal safety behavior, not something to bypass. Do not
-hammer retries. Permission prompts, slash menus, partial user input, pagers,
-editors, and unknown layouts must not receive injected signals. A busy peer is a
-special case: if its input box is proven empty, the signal is typed in and queued
-for after the current turn; if the box holds any draft text, it is withheld.
+Withheld delivery is normal modal-blocking behavior, not something to bypass. Do
+not hammer retries. Permission prompts and slash menus must remain
+user-controlled. Partial user input, pagers, editors, unknown layouts, and
+unsupported CLIs can receive injected signals if they are not recognized as
+modal, so keep signals short and recoverable.
 
 Raw CLI sends reject multiline payloads, control characters, and messages whose
 first non-space character is `/`, `!`, or `@`.
 
 ## Logs
 
-Signal history and withheld diagnostics are off by default. MCP sends and
-withheld attempts should not create local logs unless the user explicitly enables
-history or debug capture.
+Signal history, withheld diagnostics, and permissive-delivery diagnostics are
+off by default. MCP sends and delivery attempts should not create local logs
+unless the user explicitly enables history or debug capture.
 
 Opt-in environment flags:
 
 - `COUNCIL_HISTORY=1`: write `signals.log` to the configured history directory.
-- `COUNCIL_DEBUG_WITHHOLD=1`: write `withheld.log`.
+- `COUNCIL_DEBUG_WITHHOLD=1`: write `withheld.log`, including permissive sends.
 - `COUNCIL_DEBUG_SCREEN_CAPTURE=1`: include withheld screen text captures.

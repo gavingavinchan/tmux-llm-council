@@ -7,7 +7,7 @@ This is the step-by-step install path for a fresh machine or a test project.
 - `python3`
 - Python package: `pyte>=0.8.2`
 - Claude Code and opencode, if you want the tested two-model council
-- Codex CLI, if you want to try the experimental fail-closed Codex seat
+- Codex CLI, if you want to try the experimental Codex seat
 - Two terminal windows
 
 Install the Python dependency with the Python that will run `llm-bus`:
@@ -78,9 +78,9 @@ Experimental Codex CLI seat:
 ~/tmux-llm-council/bin/council codex
 ```
 
-`council codex` starts Codex CLI behind `llm-bus`, but message injection is
-currently fail-closed until real Codex TUI screen fixtures are captured and a
-safe recognizer profile is calibrated.
+`council codex` starts Codex CLI behind `llm-bus`, but no Codex modal recognizer
+is calibrated yet. Signals use the same permissive fallback as other
+inconclusive screen states.
 
 Optional: add the repo's `bin` directory to your shell `PATH`, then use the
 short form `council claude` and `council gpt`.
@@ -128,17 +128,17 @@ Send a manual signal from one side to the other:
 ```
 
 If the peer is idle, status should begin with `delivered`. If it is at a
-permission prompt, in a menu, has a half-typed draft, or is otherwise not
-recognized as safe, status begins with `withheld`; that is the safety gate
-working. A busy peer with an empty input box also delivers — the signal queues
-for after its current turn.
+recognized permission prompt or menu, status begins with `withheld`; that is the
+modal blocker working. If the screen is unknown, unsupported, busy, unstable, or
+otherwise inconclusive, the signal is delivered for usability and the status
+includes `permissive`.
 
 By default, this does not create `signals.log`, `withheld.log`, or screen text
 captures. Optional local diagnostics are explicit:
 
 ```sh
 COUNCIL_HISTORY=1                 # write signals.log
-COUNCIL_DEBUG_WITHHOLD=1          # write withheld.log
+COUNCIL_DEBUG_WITHHOLD=1          # write withheld.log, including permissive sends
 COUNCIL_DEBUG_SCREEN_CAPTURE=1    # include rendered screen text captures
 ```
 
@@ -160,5 +160,6 @@ Then do a live smoke test:
 4. Send `claude -> gpt` with `send_signal` or `bin/council send`.
 5. Confirm a round trip with bracketed council signals.
 6. Confirm a withheld case by opening a slash menu or permission prompt and sending a signal.
+7. Confirm a permissive case by sending to an unrecognized fake/test screen and checking for `delivered ... permissive`.
 
 Do not bypass a withheld signal. Permission prompts must remain user-controlled.

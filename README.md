@@ -6,10 +6,10 @@ through a tiny MCP tool. You read both windows; you steer either one at any
 time.
 
 Built and tested with **Claude Code 2.1+ and opencode 1.15+**. The server is a
-minimal MCP stdio implementation; the PTY safety recognizer currently has safe
-injection profiles for those two CLIs. `council codex` can launch Codex CLI as
-an experimental seat, but Codex injection is fail-closed until real TUI fixtures
-are captured and calibrated.
+minimal MCP stdio implementation; the PTY recognizer currently detects known
+modal/menu blockers for those two CLIs. `council codex` can launch Codex CLI as
+an experimental seat, but it has no calibrated modal recognizer yet and uses the
+same permissive fallback as other inconclusive states.
 
 ## Why
 
@@ -29,9 +29,9 @@ debug capture.
 ## Requirements
 
 - `python3`
-- `pyte` for the fail-closed terminal-screen recognizer. The installer does not
-  install Python packages for you; install it once with the same `python3` that
-  will run `llm-bus`:
+- `pyte` for the terminal-screen recognizer that detects known modal blockers.
+  The installer does not install Python packages for you; install it once with
+  the same `python3` that will run `llm-bus`:
 
   ```sh
   python3 -m pip install -r ~/tmux-llm-council/requirements.txt
@@ -68,7 +68,7 @@ effect.
 cd ~/my-project
 ~/tmux-llm-council/bin/council claude      # window 1
 ~/tmux-llm-council/bin/council gpt         # window 2
-# experimental, fail-closed until recognizer fixtures exist:
+# experimental; no calibrated modal recognizer yet:
 ~/tmux-llm-council/bin/council codex
 ```
 
@@ -85,12 +85,12 @@ Then prompt either side, e.g.:
 
 > Draft a plan in `plan.md`, then call `send_signal` to ask the peer to review it.
 
-Signals are injected only when the wrapper positively recognizes a safe state: a
-normal text-entry prompt, or a busy peer whose input box is proven empty (the
-signal types in and queues for after the current turn). Permission prompts, slash
-menus, busy screens holding a half-typed draft, alt-screen programs, and
-unrecognized states fail closed. By default, withheld signals are reported to
-the sender but not written to disk.
+Signals are withheld only when the wrapper positively recognizes a known
+modal/selection state, such as a permission prompt or slash menu. Unknown,
+inconclusive, busy, unstable, unsupported, and otherwise unrecognized states are
+delivered for usability, and their status includes `permissive` when the
+recognizer did not positively classify the state as injectable. By default,
+withheld and permissive-debug records are not written to disk.
 
 ## How it works
 
@@ -99,8 +99,8 @@ the sender but not written to disk.
 1. It connects to the peer's per-handle Unix socket, for example
    `$XDG_RUNTIME_DIR/llm-bus/<project-namespace>/gpt.sock`, and offers the
    bracketed signal to that peer's PTY wrapper. The wrapper keeps a live rendered
-   screen model and writes text plus Enter only when the current screen is
-   positively recognized as a normal prompt. Markers such as
+   screen model and writes text plus Enter unless the current screen is
+   positively recognized as a known modal/selection state. Markers such as
    `[council signal | from <peer> | <ts>] body [/council]` let the receiving
    model demarcate the signal span if it interleaves with other input.
 2. If `COUNCIL_HISTORY=1` is set, it also appends the sanitized signal to
@@ -114,10 +114,12 @@ honest disagreement, and the user as final authority.
 
 ## Safety model
 
-`send_signal` is PTY keystroke injection guarded by a positive allowlist. It
-does **not** call any private API. The wrapper must recognize normal text-entry
-before writing a single byte; otherwise it withholds the injection. This protects
-permission prompts where even printable text can be dangerous.
+`send_signal` is PTY keystroke injection with a deliberately permissive screen
+gate. It does **not** call any private API. The wrapper withholds only when it
+positively recognizes a known modal/selection state. If recognition is
+inconclusive, it delivers anyway. This is intentionally less safe than the
+previous fail-closed allowlist, but keeps the tool usable when prompt recognition
+drifts.
 
 The wrapper also rejects unsafe message content before looking at the screen:
 multi-line/control-character payloads are withheld, as are messages whose first
@@ -125,18 +127,20 @@ non-space character is `/`, `!`, or `@`.
 
 Automated typing is **keystroke-equivalent but not attention-equivalent**: a
 peer may signal a window you are not looking at, in a state your own hands would
-not have typed into. The tool relies on short, recoverable signals, visible
-windows, and the fail-closed recognizer.
+not have typed into. Unknown pagers, editors, update/login prompts, model/file
+pickers, unsupported CLIs, and future TUI states may receive signal text plus
+Enter if they are not recognized as modal. The tool relies on short,
+recoverable signals, visible windows, and honest status/debug output.
 
 ## Optional local history and debug logs
 
-By default, `send_signal` does not create `signals.log`, and withheld attempts do
-not create `withheld.log` or screen captures. These are local diagnostics you
-can enable explicitly:
+By default, `send_signal` does not create `signals.log`, and withheld or
+permissive delivery attempts do not create `withheld.log` or screen captures.
+These are local diagnostics you can enable explicitly:
 
 ```sh
 COUNCIL_HISTORY=1                 # write signals.log
-COUNCIL_DEBUG_WITHHOLD=1          # write withheld.log
+COUNCIL_DEBUG_WITHHOLD=1          # write withheld.log, including permissive sends
 COUNCIL_DEBUG_SCREEN_CAPTURE=1    # include rendered screen text captures
 ```
 
@@ -145,13 +149,13 @@ future global-install work will use a user-state directory outside the project.
 
 ## Known limitations (alpha)
 
-The recognizer keys on the prompt footer/placeholder, not a strictly-empty input
-buffer. If you leave an **unsent draft paused** in a pane's input box, a peer
-signal can be typed into that draft and submitted with it. While you are actively
-typing the screen is unstable and signals are withheld, but a draft you stopped on
-is exposed. Until this is tightened to an empty-box-only invariant, **clear the
-input box of any council pane you expect to receive signals** — don't park
-half-written text there.
+The delivery policy is intentionally permissive. If you leave an **unsent draft
+paused** in a pane's input box, a peer signal can be typed into that draft and
+submitted with it. If the screen is unstable or unrecognized, the wrapper may
+still deliver after its short stability wait. Until this is tightened with a
+real empty-box or draft-preservation invariant, **clear the input box of any
+council pane you expect to receive signals** — don't park half-written text
+there.
 
 ## A note on Claude Code's remote-control flag
 
@@ -210,4 +214,4 @@ your-project/
 
 ## License
 
-MIT.
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).

@@ -13,6 +13,8 @@ def main():
         sys.stdout.write("Claude Code\r\n\r\n? for shortcuts\r\n❯ ")
     elif mode == "permission":
         sys.stdout.write("Do you want to make this edit?\r\n\r\n❯ 1. Yes\r\n  2. No\r\nEsc to cancel\r\n")
+    elif mode == "unknown":
+        sys.stdout.write("unrecognized terminal state\r\nno known prompt footer\r\n")
     else:
         raise SystemExit(f"unknown mode: {mode}")
     sys.stdout.flush()

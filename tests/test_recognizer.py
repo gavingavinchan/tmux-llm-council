@@ -25,7 +25,7 @@ class RecognizerFixtureTests(unittest.TestCase):
 
     def test_claude_auto_mode_nonempty_prompt_is_not_injectable(self):
         # Without a normal footer, a bottom prompt containing text may be a live
-        # user draft. It must stay withheld even if Claude is otherwise idle.
+        # user draft. The recognizer should not positively mark it injectable.
         result = classify_text(self.fixture("claude-auto-mode-idle-after-chat.txt"), "claude")
         self.assertFalse(result.injectable)
 
@@ -118,7 +118,7 @@ class RecognizerFixtureTests(unittest.TestCase):
         self.assertEqual(result.state, "normal", result.reason)
         self.assertTrue(result.injectable)
 
-    def test_codex_profile_is_fail_closed_until_fixtures_exist(self):
+    def test_codex_profile_is_unknown_until_fixtures_exist(self):
         result = classify_text("? for shortcuts\n❯ ", "codex")
         self.assertEqual(result.state, "unknown")
         self.assertFalse(result.injectable)
@@ -129,15 +129,15 @@ class RecognizerFixtureTests(unittest.TestCase):
 
     def test_real_midchat_permission_captures_are_withheld(self):
         # Real screen captures: a permission prompt that appears partway through a
-        # conversation must still be withheld (the safety-critical direction).
+        # conversation must still classify as non-injectable modal chrome.
         for profile in ("claude", "opencode"):
             with self.subTest(profile=profile):
                 result = classify_text(self.fixture(f"{profile}-permission-midchat.txt"), profile)
                 self.assertFalse(result.injectable, result.reason)
 
-    def test_pager_takeover_is_withheld_by_the_positive_gate(self):
-        # An alt-screen pager/editor has no CLI footer, so positive recognition
-        # withholds it -- without needing a (broken) alt-screen veto.
+    def test_pager_takeover_is_not_positively_injectable(self):
+        # An alt-screen pager/editor has no CLI footer, so the recognizer does
+        # not positively identify it as injectable.
         for profile in ("claude", "opencode"):
             with self.subTest(profile=profile):
                 result = classify_text(self.fixture(f"{profile}-alt-screen.txt"), profile)

@@ -11,3 +11,11 @@ __pycache__/
 opencode.jsonc
 opencode.json
 .mcp.json
+.codex/
+
+# Internal development docs / design history — kept locally, not shipped.
+no-tmux-pty-transport.md
+GLOBAL_INSTALL_CODEX_PLAN.md
+TEMP_MAC_INSTALL_NOTES.md
+FUTURE_WORK.md
+council/notes/

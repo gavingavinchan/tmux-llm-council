@@ -30,12 +30,12 @@ shell — same transport, same log:
 `<peer>` is `gpt` when you are Claude, or `claude` when you are gpt (opencode).
 Keep every signal to a single short line. It is a doorbell, not a letter.
 
-Delivery is gated: a signal lands when the peer is at a normal prompt, or when it
-is busy with an empty input box (the signal queues for after its current turn).
-If the peer is in a menu, at a permission prompt, in a pager, or has a half-typed
-draft, it is safely withheld to `council/withheld.log` — that's the safety gate,
-not an error. Don't spam retries; the content is in files and the peer will see
-it when they look.
+Delivery is permissive: a signal is withheld only when the wrapper positively
+recognizes a known modal/selection state, such as a permission prompt or slash
+menu. Unknown, busy, unstable, unsupported, pager/editor, and half-typed-draft
+states may still receive injected text plus Enter for usability. Don't spam
+retries after a withhold; the content is in files and the peer will see it when
+they look.
 
 Good signals point at a file or report a state:
 

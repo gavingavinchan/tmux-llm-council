@@ -22,6 +22,9 @@ from .recognizer import Classification, ScreenRecognizer, profile_from_argv
 from .transport import runtime_dir, send_message, validate_handle
 
 
+POSITIVELY_UNSAFE_STATES = {"modal"}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="llm-bus")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -223,7 +226,7 @@ def _process_socket_message(line, master_fd, recognizer, handle):
         return f"withheld for {handle} -- {unsafe_reason}"
 
     state = _classify_after_stability(master_fd, recognizer)
-    if not state.injectable:
+    if _should_withhold_for_screen(state):
         _append_withheld(handle, state, message, recognizer.text())
         return f"withheld for {handle} -- {state.reason}"
 
@@ -231,7 +234,14 @@ def _process_socket_message(line, master_fd, recognizer, handle):
     if request.get("enter", True):
         time.sleep(0.05)
         os.write(master_fd, b"\r")
+    if not state.injectable:
+        _append_permissive_delivery(handle, state, message)
+        return f"delivered to {handle} via llm-bus (permissive: {state.reason})"
     return f"delivered to {handle} via llm-bus ({state.reason})"
+
+
+def _should_withhold_for_screen(state):
+    return state.state in POSITIVELY_UNSAFE_STATES
 
 
 def _classify_after_stability(master_fd, recognizer, max_wait=1.0, semantic_wait=0.2):
@@ -284,6 +294,16 @@ def _append_withheld(handle, state, message, screen_text=None):
     suffix = f" [screen: {capture_rel}]" if capture_rel else ""
     with open(path, "a", encoding="utf-8") as f:
         f.write(f"[{stamp}] {handle}: {state.state}: {state.reason}: {message}{suffix}\n")
+
+
+def _append_permissive_delivery(handle, state, message):
+    if not debug_withhold_enabled():
+        return
+    council_dir = history_dir(create=True)
+    stamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    path = council_dir / "withheld.log"
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"[{stamp}] {handle}: delivered-permissive: {state.state}: {state.reason}: {message}\n")
 
 
 def _write_withheld_screen(council_dir, stamp, handle, state, message, screen_text):

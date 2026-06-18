@@ -1,15 +1,16 @@
-"""Fail-closed terminal screen recognizer for safe signal injection.
+"""Terminal screen recognizer for llm-bus delivery decisions.
 
-The safety property is intentionally asymmetric: only positively recognized normal
-text-entry screens are injectable. Everything else is non-injectable.
+The recognizer's classification remains conservative: only positively recognized
+normal text-entry screens are marked injectable. The CLI delivery policy may
+still choose to deliver non-modal, non-injectable states permissively.
 
 Two design notes worth keeping in mind:
 
 * We do NOT veto on the alternate-screen buffer. Full-screen TUIs (opencode, and many
   others) live in the alt-screen for their entire lifetime, so "alt-screen = unsafe"
-  would withhold every signal forever. Safety instead comes from POSITIVE recognition:
-  a pager/editor takeover replaces the CLI's own footer, so it fails the footer gate
-  and is withheld as ``unknown`` anyway.
+  would block every signal forever. Recognition instead comes from the CLI's own
+  prompt/footer markers; a pager/editor takeover replaces that chrome, so it fails
+  the footer gate and classifies as ``unknown``.
 * Markers are matched against the bottom region of the screen (the UI "chrome": input
   box + footer), not the whole screen. Matching the whole screen made ordinary
   conversation text ("...do you want me to...", "I reject that") look like a modal and

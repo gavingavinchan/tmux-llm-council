@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 
-from llm_bus.cli import _classify_after_stability
+from llm_bus.cli import _classify_after_stability, _should_withhold_for_screen
 from llm_bus.recognizer import Classification
 
 
@@ -83,7 +83,7 @@ class CliDeliveryTests(unittest.TestCase):
             finally:
                 self.stop_wrapper(proc)
 
-    def test_run_withholds_when_not_normal(self):
+    def test_run_withholds_when_modal(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc, capture, env = self.run_wrapper(tmp, "blocked", "permission")
             try:
@@ -95,6 +95,27 @@ class CliDeliveryTests(unittest.TestCase):
                 self.assertNotIn(b"do not type 123", data)
                 withheld = Path(env["COUNCIL_DIR"]) / "withheld.log"
                 self.assertFalse(withheld.exists())
+                self.assertFalse(Path(env["COUNCIL_DIR"]).exists())
+            finally:
+                self.stop_wrapper(proc)
+
+    def test_run_delivers_when_screen_is_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, capture, env = self.run_wrapper(tmp, "unknown", "unknown")
+            try:
+                result = self.send(env, "unknown", "permissive hello")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("delivered", result.stdout)
+                self.assertIn("permissive", result.stdout)
+                deadline = time.time() + 3
+                data = b""
+                while time.time() < deadline:
+                    if capture.exists():
+                        data = capture.read_bytes()
+                    if b"permissive hello\n" in data:
+                        break
+                    time.sleep(0.05)
+                self.assertIn(b"permissive hello\n", data)
                 self.assertFalse(Path(env["COUNCIL_DIR"]).exists())
             finally:
                 self.stop_wrapper(proc)
@@ -147,6 +168,28 @@ class CliDeliveryTests(unittest.TestCase):
                 self.assertIn("# reason: Claude modal footer present", screen)
                 self.assertIn("Do you want to make this edit?", screen)
                 self.assertIn("Esc to cancel", screen)
+            finally:
+                self.stop_wrapper(proc)
+
+    def test_run_can_enable_permissive_delivery_debug(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, capture, env = self.run_wrapper(
+                tmp,
+                "unknown-debug",
+                "unknown",
+                {"COUNCIL_DEBUG_WITHHOLD": "1"},
+            )
+            try:
+                result = self.send(env, "unknown-debug", "logged permissive send")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("delivered", result.stdout)
+                self.assertIn("permissive", result.stdout)
+
+                council = Path(env["COUNCIL_DIR"])
+                log = (council / "withheld.log").read_text(encoding="utf-8")
+                self.assertIn("delivered-permissive", log)
+                self.assertIn("logged permissive send", log)
+                self.assertFalse((council / "withheld-screens").exists())
             finally:
                 self.stop_wrapper(proc)
 
@@ -206,6 +249,20 @@ class StabilityDecisionTests(unittest.TestCase):
         finally:
             os.close(read_fd)
             os.close(write_fd)
+
+
+class DeliveryPolicyTests(unittest.TestCase):
+    def test_only_modal_screen_states_withhold(self):
+        cases = [
+            (Classification("modal", False, "permission prompt"), True),
+            (Classification("unknown", False, "unrecognized"), False),
+            (Classification("unstable", False, "redrawing"), False),
+            (Classification("busy", False, "non-empty prompt"), False),
+            (Classification("normal", True, "normal prompt"), False),
+        ]
+        for state, expected in cases:
+            with self.subTest(state=state.state):
+                self.assertEqual(_should_withhold_for_screen(state), expected)
 
 
 if __name__ == "__main__":
